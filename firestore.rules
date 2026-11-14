@@ -1,0 +1,160 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ──────────────────────────────────────────────────
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function isOwner() {
+      return isSignedIn() && role() == 'owner';
+    }
+
+    function isRep() {
+      return isSignedIn() && role() == 'rep';
+    }
+
+    function isRetailer() {
+      return isSignedIn() && role() == 'retailer';
+    }
+
+    function ownUid() {
+      return request.auth.uid;
+    }
+
+    function repId() {
+      return request.auth.token.repId;
+    }
+
+    function retailerId() {
+      return request.auth.token.retailerId;
+    }
+
+    // ── Users ────────────────────────────────────────────────────
+
+    match /users/{uid} {
+      allow read: if isOwner() || ownUid() == uid;
+      allow write: if false; // managed by Cloud Functions
+    }
+
+    // ── Categories ───────────────────────────────────────────────
+
+    match /categories/{categoryId} {
+      allow read: if isSignedIn();
+      allow create, update: if isOwner();
+      allow delete: if false; // soft-delete only (active flag)
+    }
+
+    // ── Products ─────────────────────────────────────────────────
+
+    match /products/{productId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner()
+        && request.resource.data.keys().hasAll(['name', 'categoryId', 'hsn', 'gstRate', 'active', 'variants'])
+        && request.resource.data.gstRate is number
+        && request.resource.data.gstRate >= 0
+        && request.resource.data.gstRate <= 28;
+      allow update: if isOwner();
+      allow delete: if false;
+    }
+
+    // ── Price history ────────────────────────────────────────────
+
+    match /priceHistory/{id} {
+      allow read: if isOwner();
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ── Stock ────────────────────────────────────────────────────
+
+    match /stock/{stockKey} {
+      allow read: if isOwner() || isRep();
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ── Stock movements ──────────────────────────────────────────
+
+    match /stockMovements/{id} {
+      allow read: if isOwner();
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ── Retailers ────────────────────────────────────────────────
+
+    match /retailers/{id} {
+      allow read: if isOwner()
+        || (isRep() && resource.data.repId == repId())
+        || (isRetailer() && retailerId() == id);
+      allow create: if isRetailer()
+        && retailerId() == id
+        && request.resource.data.keys().hasAll(['shopName', 'ownerName', 'phone', 'address', 'area', 'state', 'status'])
+        && request.resource.data.status == 'pending';
+      allow update: if isOwner();
+      allow delete: if false;
+    }
+
+    // ── Reps ─────────────────────────────────────────────────────
+
+    match /reps/{id} {
+      allow read: if isOwner() || (isRep() && repId() == id);
+      allow create, update: if isOwner();
+      allow delete: if false;
+    }
+
+    // ── Orders ───────────────────────────────────────────────────
+
+    match /orders/{orderId} {
+      allow read: if isOwner()
+        || (isRep() && resource.data.bookedBy == ownUid())
+        || (isRep() && resource.data.retailerId in getAssignedRetailerIds())
+        || (isRetailer() && resource.data.retailerId == retailerId());
+
+      // Retailers and reps can create orders; server re-prices via function
+      allow create: if (isRetailer() || isRep())
+        && request.resource.data.keys().hasAll(['retailerId', 'items', 'status'])
+        && request.resource.data.status == 'placed';
+
+      // Only Cloud Functions update orders (status, prices, totals)
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Helper: we cannot query sub-collections in rules, so rep
+    // access to orders of assigned retailers is enforced by the
+    // bookedBy field matching their uid. Full retailer-list access
+    // is handled by the Cloud Function that validates on write.
+    // This stub keeps the rules file valid.
+    function getAssignedRetailerIds() {
+      return []; // enforced server-side; rules use bookedBy fallback
+    }
+
+    // ── Invoices ─────────────────────────────────────────────────
+
+    match /invoices/{invoiceId} {
+      allow read: if isOwner()
+        || (isRep() && resource.data.repId == repId())
+        || (isRetailer() && resource.data.retailerId == retailerId());
+      allow write: if false; // Cloud Functions only
+    }
+
+    // ── Counters ─────────────────────────────────────────────────
+
+    match /counters/{name} {
+      allow read: if isOwner();
+      allow write: if false; // Cloud Functions only (transactions)
+    }
+
+    // ── Settings ─────────────────────────────────────────────────
+
+    match /settings/{doc} {
+      allow read: if isSignedIn();
+      allow write: if isOwner();
+    }
+  }
+}

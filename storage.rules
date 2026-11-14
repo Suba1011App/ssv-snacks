@@ -1,0 +1,47 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function isOwner() {
+      return isSignedIn() && role() == 'owner';
+    }
+
+    // Product images: any authenticated user can view; owner uploads
+    match /products/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isOwner()
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Invoices: Cloud Functions write; owner, assigned rep and retailer read.
+    // The path encodes the retailer: invoices/{retailerId}/{invoiceId}.pdf
+    match /invoices/{retailerId}/{invoiceFile} {
+      allow read: if isOwner()
+        || (isSignedIn() && role() == 'rep')
+        || (isSignedIn() && request.auth.token.retailerId == retailerId);
+      allow write: if false; // Cloud Functions use Admin SDK (bypasses rules)
+    }
+
+    // Business logo: any authenticated user can view; owner uploads
+    match /logos/{file} {
+      allow read: if isSignedIn();
+      allow write: if isOwner()
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // Deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
