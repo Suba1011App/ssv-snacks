@@ -59,11 +59,14 @@ class CartScreen extends ConsumerWidget {
                 ...cart.values.map((item) => _CartItemTile(item: item)),
                 const SizedBox(height: 16),
                 GstBreakupCard(
-                  taxable: breakup['taxable'] ?? 0,
-                  cgst: breakup['cgst'] ?? 0,
-                  sgst: breakup['sgst'] ?? 0,
-                  roundOff: breakup['roundOff'] ?? 0,
-                  grandTotal: grandTotal,
+                  totals: OrderTotalsResult(
+                    taxable: breakup['taxable'] ?? 0,
+                    cgst: breakup['cgst'] ?? 0,
+                    sgst: breakup['sgst'] ?? 0,
+                    igst: 0,
+                    roundOff: breakup['roundOff'] ?? 0,
+                    grandTotal: (breakup['grandTotal'] ?? 0).round(),
+                  ),
                 ),
               ],
             ),
@@ -220,7 +223,7 @@ class _CartItemTile extends ConsumerWidget {
                   },
                 ),
                 const Spacer(),
-                Text('₹${(line['lineTotal'] ?? 0).toStringAsFixed(2)}',
+                Text('₹${line.lineTotal.toStringAsFixed(2)}',
                     style: theme.textTheme.titleSmall
                         ?.copyWith(fontWeight: FontWeight.bold)),
               ],

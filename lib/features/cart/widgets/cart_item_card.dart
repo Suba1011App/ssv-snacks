@@ -76,13 +76,13 @@ class CartItemCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '₹${(line['lineTotal'] ?? 0).toStringAsFixed(2)}',
+                      '₹${line.lineTotal.toStringAsFixed(2)}',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
-                      'Tax: ₹${((line['cgst'] ?? 0) + (line['sgst'] ?? 0)).toStringAsFixed(2)}',
+                      'Tax: ₹${(line.cgst + line.sgst).toStringAsFixed(2)}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../shared/utils/gst_calculator.dart';
 import '../../../shared/widgets/gst_breakup_card.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../providers/order_providers.dart';
@@ -144,11 +145,14 @@ class _Body extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         GstBreakupCard(
-          taxable: (totals['taxable'] ?? 0).toDouble(),
-          cgst: (totals['cgst'] ?? 0).toDouble(),
-          sgst: (totals['sgst'] ?? 0).toDouble(),
-          roundOff: (totals['roundOff'] ?? 0).toDouble(),
-          grandTotal: (totals['grandTotal'] ?? 0).toDouble(),
+          totals: OrderTotalsResult(
+            taxable: (totals['taxable'] ?? 0).toDouble(),
+            cgst: (totals['cgst'] ?? 0).toDouble(),
+            sgst: (totals['sgst'] ?? 0).toDouble(),
+            igst: (totals['igst'] ?? 0).toDouble(),
+            roundOff: (totals['roundOff'] ?? 0).toDouble(),
+            grandTotal: (totals['grandTotal'] ?? 0).toInt(),
+          ),
         ),
         const SizedBox(height: 16),
         if (canDownloadInvoice)

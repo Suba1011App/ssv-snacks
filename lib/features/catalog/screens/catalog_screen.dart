@@ -152,7 +152,7 @@ class _VariantRow extends ConsumerWidget {
     final cartItems = ref.watch(cartProvider);
     final cartKey = '${product.id}_${variant.variantId}';
     final inCart = cartItems[cartKey];
-    final isOutOfStock = product.availability == 'outOfStock';
+    final isOutOfStock = product.availability == Availability.outOfStock;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8),

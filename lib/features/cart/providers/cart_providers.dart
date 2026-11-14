@@ -152,9 +152,9 @@ final cartGstBreakupProvider = Provider<Map<String, double>>((ref) {
       unitPrice: item.unitPrice,
       gstRate: item.gstRate,
     );
-    taxable += line['taxable']!;
-    cgst += line['cgst']!;
-    sgst += line['sgst']!;
+    taxable += line.taxable;
+    cgst += line.cgst;
+    sgst += line.sgst;
   }
 
   final subtotal = taxable + cgst + sgst;
@@ -214,11 +214,11 @@ final placeOrderProvider = Provider<Future<String> Function()>((ref) {
         'qty': item.totalPackets,
         'unitPrice': item.unitPrice,
         'gstRate': item.gstRate,
-        'taxable': line['taxable'],
-        'cgst': line['cgst'],
-        'sgst': line['sgst'],
+        'taxable': line.taxable,
+        'cgst': line.cgst,
+        'sgst': line.sgst,
         'igst': 0.0,
-        'lineTotal': line['lineTotal'],
+        'lineTotal': line.lineTotal,
         'shortQty': 0,
       };
     }).toList();

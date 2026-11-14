@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-
-enum Availability { inStock, lowStock, outOfStock }
+import '../models/product_model.dart';
 
 class AvailabilityBadge extends StatelessWidget {
   const AvailabilityBadge({super.key, required this.availability});
@@ -43,12 +42,4 @@ class AvailabilityBadge extends StatelessWidget {
     );
   }
 
-  static Availability fromString(String value) {
-    return switch (value) {
-      'inStock' => Availability.inStock,
-      'lowStock' => Availability.lowStock,
-      'outOfStock' => Availability.outOfStock,
-      _ => Availability.outOfStock,
-    };
-  }
 }

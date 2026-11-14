@@ -29,12 +29,12 @@ final currentUserProvider = FutureProvider<AppUser?>((ref) async {
 
 final userRoleProvider = Provider<String?>((ref) {
   final user = ref.watch(currentUserProvider);
-  return user.valueOrNull?.role;
+  return user.valueOrNull?.role.name;
 });
 
 final retailerStatusProvider = FutureProvider<String?>((ref) async {
   final user = ref.watch(currentUserProvider).valueOrNull;
-  if (user == null || user.role != 'retailer' || user.retailerId == null) {
+  if (user == null || user.role != UserRole.retailer || user.retailerId == null) {
     return null;
   }
 

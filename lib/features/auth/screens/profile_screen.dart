@@ -22,7 +22,7 @@ class ProfileScreen extends ConsumerWidget {
           }
           return _ProfileBody(
             userId: user.retailerId ?? user.uid,
-            role: user.role,
+            role: user.role.name,
           );
         },
       ),

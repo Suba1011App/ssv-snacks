@@ -13,7 +13,7 @@ class RetailerHomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final userAsync = ref.watch(currentUserProvider);
-    final recentOrders = ref.watch(recentOrdersProvider(limit: 5));
+    final recentOrders = ref.watch(recentOrdersProvider(5));
 
     return Scaffold(
       appBar: AppBar(
