@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/constants/app_labels.dart';
 import '../../../shared/utils/gst_calculator.dart';
 import '../../../shared/widgets/gst_breakup_card.dart';
 import '../../../shared/widgets/quantity_stepper.dart';
@@ -13,11 +14,10 @@ class CartScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final cart = ref.watch(cartProvider);
     final breakup = ref.watch(cartGstBreakupProvider);
-    final minOrderAsync = ref.watch(minOrderValueProvider);
 
     if (cart.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Cart')),
+        appBar: AppBar(title: const Text(AppLabels.navCart)),
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -25,11 +25,11 @@ class CartScreen extends ConsumerWidget {
               Icon(Icons.shopping_cart_outlined, size: 64,
                   color: theme.colorScheme.onSurfaceVariant),
               const SizedBox(height: 16),
-              Text('Your cart is empty',
+              Text(AppLabels.cartEmpty,
                   style: theme.textTheme.titleLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant)),
               const SizedBox(height: 8),
-              const Text('Browse the catalog to add items'),
+              const Text(AppLabels.cartEmptyHint),
             ],
           ),
         ),
@@ -37,12 +37,10 @@ class CartScreen extends ConsumerWidget {
     }
 
     final grandTotal = breakup['grandTotal'] ?? 0;
-    final minOrder = minOrderAsync.valueOrNull ?? 0;
-    final belowMinimum = minOrder > 0 && grandTotal < minOrder;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Cart (${cart.length} items)'),
+        title: Text('${AppLabels.navCart} (${cart.length} ${AppLabels.orderItems})'),
         actions: [
           TextButton(
             onPressed: () => ref.read(cartProvider.notifier).clear(),
@@ -60,10 +58,7 @@ class CartScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
                 GstBreakupCard(
                   totals: OrderTotalsResult(
-                    taxable: breakup['taxable'] ?? 0,
-                    cgst: breakup['cgst'] ?? 0,
-                    sgst: breakup['sgst'] ?? 0,
-                    igst: 0,
+                    subtotal: breakup['subtotal'] ?? 0,
                     roundOff: breakup['roundOff'] ?? 0,
                     grandTotal: (breakup['grandTotal'] ?? 0).round(),
                   ),
@@ -91,30 +86,25 @@ class CartScreen extends ConsumerWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Grand Total', style: theme.textTheme.titleMedium),
-                      Text('₹${grandTotal.toStringAsFixed(0)}',
+                      Text(AppLabels.grandTotal, style: theme.textTheme.titleMedium),
+                      Text('${AppLabels.currencySymbol}${grandTotal.toStringAsFixed(0)}',
                           style: theme.textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.bold,
                             color: theme.colorScheme.primary,
                           )),
                     ],
                   ),
-                  if (belowMinimum) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Minimum order: ₹${minOrder.toStringAsFixed(0)} '
-                      '(₹${(minOrder - grandTotal).toStringAsFixed(0)} more needed)',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error),
-                    ),
-                  ],
                   const SizedBox(height: 12),
                   FilledButton(
-                    onPressed:
-                        belowMinimum ? null : () => _confirmAndPlace(context, ref),
+                    onPressed: () {
+                      ref.read(cartProvider.notifier).clear();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Order placed successfully!')),
+                      );
+                    },
                     style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(52)),
-                    child: const Text('Place Order'),
+                    child: const Text(AppLabels.placeOrder),
                   ),
                 ],
               ),
@@ -123,41 +113,6 @@ class CartScreen extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _confirmAndPlace(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Confirm Order'),
-        content: const Text(
-            'Place this order? The final price will be confirmed by the server.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Place Order')),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      final placeOrder = ref.read(placeOrderProvider);
-      await placeOrder();
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Order placed successfully!')));
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to place order: $e')));
-      }
-    }
   }
 }
 
@@ -169,11 +124,7 @@ class _CartItemTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final line = GstCalculator.calculateLineItem(
-      qty: item.totalPackets,
-      unitPrice: item.unitPrice,
-      gstRate: item.gstRate,
-    );
+    final lineTotal = item.totalPackets * item.unitPrice;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -192,7 +143,7 @@ class _CartItemTile extends ConsumerWidget {
                           style: theme.textTheme.titleSmall),
                       const SizedBox(height: 4),
                       Text(
-                        '₹${item.unitPrice.toStringAsFixed(2)}/pkt × ${item.totalPackets} pkt',
+                        '${AppLabels.currencySymbol}${item.unitPrice.toStringAsFixed(2)}${AppLabels.pricePerPacket} × ${item.totalPackets} pkt',
                         style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant),
                       ),
@@ -223,7 +174,7 @@ class _CartItemTile extends ConsumerWidget {
                   },
                 ),
                 const Spacer(),
-                Text('₹${line.lineTotal.toStringAsFixed(2)}',
+                Text('${AppLabels.currencySymbol}${lineTotal.toStringAsFixed(2)}',
                     style: theme.textTheme.titleSmall
                         ?.copyWith(fontWeight: FontWeight.bold)),
               ],

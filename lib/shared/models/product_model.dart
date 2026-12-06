@@ -87,8 +87,6 @@ class Product {
   final String id;
   final String name;
   final String categoryId;
-  final String hsn;
-  final double gstRate;
   final String? imageUrl;
   final bool active;
   final Availability availability;
@@ -98,8 +96,6 @@ class Product {
     required this.id,
     required this.name,
     required this.categoryId,
-    required this.hsn,
-    required this.gstRate,
     this.imageUrl,
     this.active = true,
     this.availability = Availability.inStock,
@@ -110,8 +106,6 @@ class Product {
     String? id,
     String? name,
     String? categoryId,
-    String? hsn,
-    double? gstRate,
     String? imageUrl,
     bool? active,
     Availability? availability,
@@ -121,8 +115,6 @@ class Product {
       id: id ?? this.id,
       name: name ?? this.name,
       categoryId: categoryId ?? this.categoryId,
-      hsn: hsn ?? this.hsn,
-      gstRate: gstRate ?? this.gstRate,
       imageUrl: imageUrl ?? this.imageUrl,
       active: active ?? this.active,
       availability: availability ?? this.availability,
@@ -135,8 +127,6 @@ class Product {
       id: json['id'] as String,
       name: json['name'] as String,
       categoryId: json['categoryId'] as String,
-      hsn: json['hsn'] as String,
-      gstRate: (json['gstRate'] as num).toDouble(),
       imageUrl: json['imageUrl'] as String?,
       active: json['active'] as bool? ?? true,
       availability: Availability.fromString(
@@ -154,8 +144,6 @@ class Product {
       'id': id,
       'name': name,
       'categoryId': categoryId,
-      'hsn': hsn,
-      'gstRate': gstRate,
       if (imageUrl != null) 'imageUrl': imageUrl,
       'active': active,
       'availability': availability.name,

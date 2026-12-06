@@ -1,17 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../../../shared/models/product_model.dart';
-import '../../../shared/utils/gst_calculator.dart';
 
 class CartItem {
   final String productId;
   final String variantId;
   final String productName;
   final String packLabel;
-  final String hsn;
   final double unitPrice;
-  final double gstRate;
   final double mrp;
   final int packetsPerCarton;
   final int cartons;
@@ -22,9 +17,7 @@ class CartItem {
     required this.variantId,
     required this.productName,
     required this.packLabel,
-    required this.hsn,
     required this.unitPrice,
-    required this.gstRate,
     required this.mrp,
     required this.packetsPerCarton,
     required this.cartons,
@@ -40,9 +33,7 @@ class CartItem {
       variantId: variantId,
       productName: productName,
       packLabel: packLabel,
-      hsn: hsn,
       unitPrice: unitPrice,
-      gstRate: gstRate,
       mrp: mrp,
       packetsPerCarton: packetsPerCarton,
       cartons: cartons ?? this.cartons,
@@ -82,9 +73,7 @@ class CartNotifier extends StateNotifier<Map<String, CartItem>> {
           variantId: variant.variantId,
           productName: product.name,
           packLabel: variant.packLabel,
-          hsn: product.hsn,
           unitPrice: variant.price,
-          gstRate: product.gstRate,
           mrp: variant.mrp,
           packetsPerCarton: variant.packetsPerCarton,
           cartons: cartons,
@@ -107,28 +96,6 @@ class CartNotifier extends StateNotifier<Map<String, CartItem>> {
   void clear() {
     state = {};
   }
-
-  void reorderFromItems(List<dynamic> items) {
-    final newState = <String, CartItem>{};
-    for (final item in items) {
-      final map = item as Map<String, dynamic>;
-      final key = '${map['productId']}_${map['variantId']}';
-      newState[key] = CartItem(
-        productId: map['productId'] ?? '',
-        variantId: map['variantId'] ?? '',
-        productName: map['name'] ?? '',
-        packLabel: '',
-        hsn: map['hsn'] ?? '',
-        unitPrice: (map['unitPrice'] ?? 0).toDouble(),
-        gstRate: (map['gstRate'] ?? 0).toDouble(),
-        mrp: 0,
-        packetsPerCarton: 1,
-        cartons: (map['cartons'] ?? 0) as int,
-        packets: (map['packets'] ?? 0) as int,
-      );
-    }
-    state = newState;
-  }
 }
 
 final cartProvider =
@@ -142,119 +109,18 @@ final cartItemCountProvider = Provider<int>((ref) {
 
 final cartGstBreakupProvider = Provider<Map<String, double>>((ref) {
   final items = ref.watch(cartProvider).values.toList();
-  double taxable = 0;
-  double cgst = 0;
-  double sgst = 0;
+  double subtotal = 0;
 
   for (final item in items) {
-    final line = GstCalculator.calculateLineItem(
-      qty: item.totalPackets,
-      unitPrice: item.unitPrice,
-      gstRate: item.gstRate,
-    );
-    taxable += line.taxable;
-    cgst += line.cgst;
-    sgst += line.sgst;
+    subtotal += item.totalPackets * item.unitPrice;
   }
 
-  final subtotal = taxable + cgst + sgst;
-  final roundOff = subtotal.roundToDouble() - subtotal;
-  final grandTotal = subtotal + roundOff;
+  final grandTotal = subtotal.roundToDouble();
+  final roundOff = grandTotal - subtotal;
 
   return {
-    'taxable': taxable,
-    'cgst': cgst,
-    'sgst': sgst,
+    'subtotal': subtotal,
     'roundOff': roundOff,
     'grandTotal': grandTotal,
-  };
-});
-
-final minOrderValueProvider = StreamProvider<double>((ref) {
-  return FirebaseFirestore.instance
-      .collection('settings')
-      .doc('business')
-      .snapshots()
-      .map((snap) => (snap.data()?['minOrderValue'] ?? 0).toDouble());
-});
-
-final placeOrderProvider = Provider<Future<String> Function()>((ref) {
-  return () async {
-    final cart = ref.read(cartProvider);
-    final breakup = ref.read(cartGstBreakupProvider);
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw Exception('Not signed in');
-
-    final userDoc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .get();
-    final retailerId = userDoc.data()?['retailerId'] as String?;
-    if (retailerId == null) throw Exception('Retailer not found');
-
-    final retailerDoc = await FirebaseFirestore.instance
-        .collection('retailers')
-        .doc(retailerId)
-        .get();
-    final retailerData = retailerDoc.data() ?? {};
-
-    final items = cart.values.map((item) {
-      final line = GstCalculator.calculateLineItem(
-        qty: item.totalPackets,
-        unitPrice: item.unitPrice,
-        gstRate: item.gstRate,
-      );
-      return {
-        'productId': item.productId,
-        'variantId': item.variantId,
-        'name': '${item.productName} ${item.packLabel}'.trim(),
-        'hsn': item.hsn,
-        'cartons': item.cartons,
-        'packets': item.packets,
-        'qty': item.totalPackets,
-        'unitPrice': item.unitPrice,
-        'gstRate': item.gstRate,
-        'taxable': line.taxable,
-        'cgst': line.cgst,
-        'sgst': line.sgst,
-        'igst': 0.0,
-        'lineTotal': line.lineTotal,
-        'shortQty': 0,
-      };
-    }).toList();
-
-    final orderRef = await FirebaseFirestore.instance.collection('orders').add({
-      'retailerId': retailerId,
-      'retailerSnapshot': {
-        'shopName': retailerData['shopName'],
-        'ownerName': retailerData['ownerName'],
-        'phone': retailerData['phone'],
-        'gstin': retailerData['gstin'],
-        'address': retailerData['address'],
-      },
-      'bookedBy': user.uid,
-      'status': 'placed',
-      'statusHistory': [
-        {
-          'status': 'placed',
-          'at': FieldValue.serverTimestamp(),
-          'byUid': user.uid,
-        }
-      ],
-      'items': items,
-      'totals': {
-        'taxable': breakup['taxable'],
-        'cgst': breakup['cgst'],
-        'sgst': breakup['sgst'],
-        'igst': 0.0,
-        'roundOff': breakup['roundOff'],
-        'grandTotal': breakup['grandTotal'],
-      },
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-
-    ref.read(cartProvider.notifier).clear();
-    return orderRef.id;
   };
 });

@@ -121,6 +121,14 @@ abstract final class AppTheme {
     );
   }
 
+  // ServiceNow portal colors
+  static const snowNavy = Color(0xFF1B2A4A);
+  static const snowNavyLight = Color(0xFF293D5E);
+  static const snowSidebarBg = Color(0xFFF5F6F7);
+  static const snowSidebarBgDark = Color(0xFF1A1C1E);
+  static const snowTextOnNavy = Color(0xFFE0E0E0);
+  static const snowActiveModule = Color(0xFF4CAF50);
+
   static const statusPlaced = Colors.blue;
   static const statusConfirmed = Colors.orange;
   static const statusPacked = Colors.purple;

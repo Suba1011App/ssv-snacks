@@ -146,10 +146,7 @@ class _Body extends StatelessWidget {
         const SizedBox(height: 16),
         GstBreakupCard(
           totals: OrderTotalsResult(
-            taxable: (totals['taxable'] ?? 0).toDouble(),
-            cgst: (totals['cgst'] ?? 0).toDouble(),
-            sgst: (totals['sgst'] ?? 0).toDouble(),
-            igst: (totals['igst'] ?? 0).toDouble(),
+            subtotal: (totals['subtotal'] ?? totals['taxable'] ?? 0).toDouble(),
             roundOff: (totals['roundOff'] ?? 0).toDouble(),
             grandTotal: (totals['grandTotal'] ?? 0).toInt(),
           ),

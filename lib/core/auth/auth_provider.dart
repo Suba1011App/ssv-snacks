@@ -1,10 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-enum UserRole { owner, rep, retailer }
-
-enum RetailerStatus { pending, active, inactive }
+import '../../shared/models/user_model.dart';
+import '../../shared/models/retailer_model.dart';
 
 final firebaseAuthProvider = Provider<FirebaseAuth>(
   (_) => FirebaseAuth.instance,
@@ -24,12 +22,12 @@ final userRoleProvider = FutureProvider<UserRole?>((ref) async {
 
   final idTokenResult = await user.getIdTokenResult(true);
   final role = idTokenResult.claims?['role'] as String?;
-  return switch (role) {
-    'owner' => UserRole.owner,
-    'rep' => UserRole.rep,
-    'retailer' => UserRole.retailer,
-    _ => null,
-  };
+  if (role == null) return null;
+  try {
+    return UserRole.fromString(role);
+  } catch (_) {
+    return null;
+  }
 });
 
 final retailerStatusProvider = FutureProvider<RetailerStatus?>((ref) async {
@@ -49,12 +47,12 @@ final retailerStatusProvider = FutureProvider<RetailerStatus?>((ref) async {
   if (!doc.exists) return null;
 
   final status = doc.data()?['status'] as String?;
-  return switch (status) {
-    'pending' => RetailerStatus.pending,
-    'active' => RetailerStatus.active,
-    'inactive' => RetailerStatus.inactive,
-    _ => null,
-  };
+  if (status == null) return null;
+  try {
+    return RetailerStatus.fromString(status);
+  } catch (_) {
+    return null;
+  }
 });
 
 class AuthService {

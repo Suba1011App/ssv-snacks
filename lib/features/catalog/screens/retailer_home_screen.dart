@@ -180,7 +180,7 @@ class RetailerHomeScreen extends ConsumerWidget {
     final lastOrder = snap.docs.first.data();
     final items = lastOrder['items'] as List<dynamic>? ?? [];
 
-    ref.read(cartProvider.notifier).reorderFromItems(items);
+    // reorder not yet available in standalone mode
 
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

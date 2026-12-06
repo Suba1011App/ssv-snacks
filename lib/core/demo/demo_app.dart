@@ -1,19 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../constants/app_labels.dart';
 import '../theme/app_theme.dart';
 import '../../shared/models/user_model.dart';
 import '../../shared/models/order_model.dart';
 import '../../shared/models/product_model.dart';
 import '../../shared/models/retailer_model.dart';
 import '../../shared/models/stock_model.dart';
-import '../../shared/models/business_settings_model.dart';
+import '../../shared/models/rep_model.dart';
+import '../../shared/models/user_group_model.dart';
 import '../../shared/widgets/status_badge.dart';
 import '../../shared/widgets/availability_badge.dart';
 import '../../shared/widgets/quantity_stepper.dart';
 import '../../shared/widgets/gst_breakup_card.dart';
+import '../../shared/widgets/snow_table_view.dart';
 import '../../shared/utils/gst_calculator.dart';
 import '../../features/cart/providers/cart_providers.dart';
+import '../../features/portal/routing/portal_routes.dart';
+import '../../features/notifications/notification_list_page.dart';
+import '../../features/profile/edit_profile_page.dart';
+import '../../features/registration/registration_form_page.dart';
 import 'demo_data.dart';
 import 'demo_providers.dart';
 
@@ -29,10 +36,27 @@ class DemoApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+    final role = ref.watch(demoRoleProvider);
+
+    // Owner role → ServiceNow-style web portal with GoRouter
+    if (role == UserRole.owner) {
+      return MaterialApp.router(
+        title: AppLabels.appName,
+        routerConfig: ref.watch(demoPortalRouterProvider),
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: themeMode,
+        debugShowCheckedModeBanner: false,
+      );
+    }
+
+    // Retailer/Rep → mobile shell
     return MaterialApp(
-      title: 'Snacks Wholesale — Demo',
+      title: AppLabels.appName,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
+      themeMode: themeMode,
       debugShowCheckedModeBanner: false,
       home: const _DemoShell(),
     );
@@ -70,7 +94,6 @@ class _DemoShellState extends ConsumerState<_DemoShell> {
     };
   }
 
-  // ── Retailer shell ──
   Widget _retailerShell() {
     const tabs = [
       _DemoRetailerHome(),
@@ -80,23 +103,22 @@ class _DemoShellState extends ConsumerState<_DemoShell> {
       _DemoProfile(),
     ];
     return Scaffold(
-      body: IndexedStack(index: _tabIndex, children: tabs),
+      body: SelectionArea(child: IndexedStack(index: _tabIndex, children: tabs)),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _tabIndex,
         onTap: (i) => setState(() => _tabIndex = i),
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.storefront_outlined), activeIcon: Icon(Icons.storefront), label: 'Catalog'),
-          BottomNavigationBarItem(icon: Icon(Icons.shopping_cart_outlined), activeIcon: Icon(Icons.shopping_cart), label: 'Cart'),
-          BottomNavigationBarItem(icon: Icon(Icons.receipt_long_outlined), activeIcon: Icon(Icons.receipt_long), label: 'Orders'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outline), activeIcon: Icon(Icons.person), label: 'Profile'),
+          BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home), label: AppLabels.navHome),
+          BottomNavigationBarItem(icon: Icon(Icons.storefront_outlined), activeIcon: Icon(Icons.storefront), label: AppLabels.navCatalog),
+          BottomNavigationBarItem(icon: Icon(Icons.shopping_cart_outlined), activeIcon: Icon(Icons.shopping_cart), label: AppLabels.navCart),
+          BottomNavigationBarItem(icon: Icon(Icons.receipt_long_outlined), activeIcon: Icon(Icons.receipt_long), label: AppLabels.navOrders),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), activeIcon: Icon(Icons.person), label: AppLabels.navProfile),
         ],
       ),
       floatingActionButton: _roleFab(),
     );
   }
 
-  // ── Rep shell ──
   Widget _repShell() {
     const tabs = [
       _DemoRepHome(),
@@ -105,34 +127,35 @@ class _DemoShellState extends ConsumerState<_DemoShell> {
       _DemoProfile(),
     ];
     return Scaffold(
-      body: IndexedStack(index: _tabIndex, children: tabs),
+      body: SelectionArea(child: IndexedStack(index: _tabIndex, children: tabs)),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _tabIndex,
         onTap: (i) => setState(() => _tabIndex = i),
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.people_outline), activeIcon: Icon(Icons.people), label: 'Retailers'),
-          BottomNavigationBarItem(icon: Icon(Icons.receipt_long_outlined), activeIcon: Icon(Icons.receipt_long), label: 'Orders'),
-          BottomNavigationBarItem(icon: Icon(Icons.person_outline), activeIcon: Icon(Icons.person), label: 'Profile'),
+          BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home), label: AppLabels.navHome),
+          BottomNavigationBarItem(icon: Icon(Icons.people_outline), activeIcon: Icon(Icons.people), label: AppLabels.navRetailers),
+          BottomNavigationBarItem(icon: Icon(Icons.receipt_long_outlined), activeIcon: Icon(Icons.receipt_long), label: AppLabels.navOrders),
+          BottomNavigationBarItem(icon: Icon(Icons.person_outline), activeIcon: Icon(Icons.person), label: AppLabels.navProfile),
         ],
       ),
       floatingActionButton: _roleFab(),
     );
   }
 
-  // ── Admin shell ──
   Widget _adminShell() {
     final isWide = MediaQuery.sizeOf(context).width >= 800;
-    const labels = ['Dashboard', 'Orders', 'Products', 'Stock', 'Retailers', 'Reps', 'Dispatch', 'Reports', 'Settings'];
-    const icons = [Icons.dashboard, Icons.receipt_long, Icons.inventory_2, Icons.warehouse, Icons.store, Icons.badge, Icons.local_shipping, Icons.bar_chart, Icons.settings];
+    const labels = [AppLabels.navDashboard, AppLabels.navOrders, AppLabels.navProducts, AppLabels.navStock, AppLabels.navRetailers, AppLabels.navReps, 'Users', 'Groups', AppLabels.navDispatch, AppLabels.navReports, AppLabels.navSettings];
+    const icons = [Icons.dashboard, Icons.receipt_long, Icons.inventory_2, Icons.warehouse, Icons.store, Icons.badge, Icons.people, Icons.group_work, Icons.local_shipping, Icons.bar_chart, Icons.settings];
 
     final pages = [
-      const _DemoAdminDashboard(),
+      _DemoAdminDashboard(onNavigateTab: (i) => setState(() => _tabIndex = i)),
       const _DemoOrders(forRep: false, isAdmin: true),
       const _DemoAdminProducts(),
       const _DemoAdminStock(),
       const _DemoAdminRetailers(),
       const _DemoAdminReps(),
+      const _DemoAdminUsers(),
+      const _DemoAdminGroups(),
       const _DemoAdminDispatch(),
       const _DemoAdminReports(),
       const _DemoAdminSettings(),
@@ -177,9 +200,9 @@ class _DemoShellState extends ConsumerState<_DemoShell> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text('Sri Balaji Snacks', style: Theme.of(context).textTheme.titleLarge),
+                  Text(AppLabels.businessName, style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 4),
-                  Text('Admin Panel', style: Theme.of(context).textTheme.bodyMedium),
+                  Text(AppLabels.adminPanel, style: Theme.of(context).textTheme.bodyMedium),
                 ],
               ),
             ),
@@ -204,9 +227,9 @@ class _DemoShellState extends ConsumerState<_DemoShell> {
   Widget _roleFab({bool mini = false}) {
     final role = ref.watch(demoRoleProvider);
     final label = switch (role) {
-      UserRole.owner => 'Owner',
-      UserRole.rep => 'Rep',
-      UserRole.retailer => 'Retailer',
+      UserRole.owner => AppLabels.roleOwner,
+      UserRole.rep => AppLabels.roleRep,
+      UserRole.retailer => AppLabels.roleRetailer,
     };
     final icon = switch (role) {
       UserRole.owner => Icons.admin_panel_settings,
@@ -231,24 +254,24 @@ class _DemoShellState extends ConsumerState<_DemoShell> {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('Switch Role', style: Theme.of(context).textTheme.titleMedium),
+              child: Text(AppLabels.switchRole, style: Theme.of(context).textTheme.titleMedium),
             ),
             ListTile(
               leading: const Icon(Icons.shopping_bag),
-              title: const Text('Retailer'),
-              subtitle: const Text('Lakshmi Stores — browse & order'),
+              title: const Text(AppLabels.roleRetailer),
+              subtitle: const Text('Browse & order'),
               onTap: () { Navigator.pop(context); _switchRole(UserRole.retailer); },
             ),
             ListTile(
               leading: const Icon(Icons.support_agent),
-              title: const Text('Sales Rep'),
-              subtitle: const Text('Ravi Kumar — manage retailers & book orders'),
+              title: const Text(AppLabels.roleRep),
+              subtitle: const Text('Manage retailers & book orders'),
               onTap: () { Navigator.pop(context); _switchRole(UserRole.rep); },
             ),
             ListTile(
               leading: const Icon(Icons.admin_panel_settings),
-              title: const Text('Owner / Admin'),
-              subtitle: const Text('Balaji — full admin panel'),
+              title: const Text(AppLabels.roleOwner),
+              subtitle: const Text('Full admin panel'),
               onTap: () { Navigator.pop(context); _switchRole(UserRole.owner); },
             ),
             const SizedBox(height: 8),
@@ -275,16 +298,16 @@ class _DemoRetailerHome extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Home'),
+        title: Text(AppLabels.navHome),
         actions: [
-          IconButton(icon: const Icon(Icons.notifications_outlined), onPressed: () {}),
+          _NotificationBell(userId: user.uid),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Welcome, ${user.name}!',
+            '${AppLabels.welcomePrefix}, ${user.name}!',
             style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 24),
@@ -292,7 +315,7 @@ class _DemoRetailerHome extends ConsumerWidget {
             color: theme.colorScheme.primaryContainer,
             child: InkWell(
               onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Reorder: coming soon in live mode')),
+                const SnackBar(content: Text('Reorder: coming soon')),
               ),
               borderRadius: BorderRadius.circular(12),
               child: Padding(
@@ -305,9 +328,9 @@ class _DemoRetailerHome extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Reorder Last Order', style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer, fontWeight: FontWeight.w600)),
+                          Text(AppLabels.reorderLastOrder, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer, fontWeight: FontWeight.w600)),
                           const SizedBox(height: 4),
-                          Text("Copy your last order into the cart at today's prices", style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.8))),
+                          Text(AppLabels.reorderHint, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.8))),
                         ],
                       ),
                     ),
@@ -318,7 +341,7 @@ class _DemoRetailerHome extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 24),
-          Text('Recent Orders', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          Text(AppLabels.recentOrders, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           if (recent.isEmpty)
             Card(
@@ -328,7 +351,7 @@ class _DemoRetailerHome extends ConsumerWidget {
                   children: [
                     Icon(Icons.shopping_bag_outlined, size: 48, color: theme.colorScheme.onSurfaceVariant),
                     const SizedBox(height: 12),
-                    Text('No orders yet', style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                    Text(AppLabels.noOrders, style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                   ],
                 ),
               ),
@@ -338,7 +361,7 @@ class _DemoRetailerHome extends ConsumerWidget {
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 title: Text(order.orderNo, style: theme.textTheme.titleSmall),
-                subtitle: Text('${order.items.length} items · ₹${order.totals.grandTotal.toStringAsFixed(0)}'),
+                subtitle: Text('${order.items.length} ${AppLabels.orderItems} · ${AppLabels.currencySymbol}${order.totals.grandTotal.toStringAsFixed(0)}'),
                 trailing: StatusBadge(status: order.status.name),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _DemoOrderDetail(order: order))),
               ),
@@ -364,7 +387,7 @@ class _DemoCatalog extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Catalog'),
+        title: const Text(AppLabels.navCatalog),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
           child: Padding(
@@ -372,7 +395,7 @@ class _DemoCatalog extends ConsumerWidget {
             child: TextField(
               onChanged: (v) => ref.read(demoSearchQueryProvider.notifier).state = v,
               decoration: InputDecoration(
-                hintText: 'Search products...',
+                hintText: AppLabels.searchProducts,
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
                 fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -394,7 +417,7 @@ class _DemoCatalog extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: FilterChip(
-                    label: const Text('All'),
+                    label: const Text(AppLabels.allCategories),
                     selected: selectedCat == null,
                     onSelected: (_) => ref.read(demoSelectedCategoryProvider.notifier).state = null,
                   ),
@@ -412,7 +435,7 @@ class _DemoCatalog extends ConsumerWidget {
           ),
           Expanded(
             child: products.isEmpty
-                ? const Center(child: Text('No products found'))
+                ? const Center(child: Text(AppLabels.noProductsFound))
                 : ListView.builder(
                     padding: const EdgeInsets.all(16),
                     itemCount: products.length,
@@ -478,21 +501,43 @@ class _VariantRow extends ConsumerWidget {
               children: [
                 Text(variant.packLabel, style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 4),
-                Row(children: [
-                  Text('₹${variant.price.toStringAsFixed(2)}/pkt', style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
-                  const SizedBox(width: 8),
-                  Text('₹${(variant.price * variant.packetsPerCarton).toStringAsFixed(2)}/ctn', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                ]),
-                Text('MRP ₹${variant.mrp.toStringAsFixed(2)} · ${variant.packetsPerCarton} pkt/ctn', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                Text('${AppLabels.currencySymbol}${variant.price.toStringAsFixed(2)}${AppLabels.pricePerPacket}', style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
+                Text('${AppLabels.mrp} ${AppLabels.currencySymbol}${variant.mrp.toStringAsFixed(2)}', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
               ],
             ),
           ),
           if (isOutOfStock)
-            const Chip(label: Text('Out of stock'))
+            Chip(label: Text(AppLabels.outOfStock))
           else if (inCart == null)
             FilledButton.tonal(
-              onPressed: () => ref.read(cartProvider.notifier).addItem(product: product, variant: variant, cartons: 0, packets: 1),
-              child: const Text('Add'),
+              onPressed: () {
+                ref.read(cartProvider.notifier).addItem(product: product, variant: variant, cartons: 0, packets: 1);
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(SnackBar(
+                    content: Row(
+                      children: [
+                        Icon(Icons.check_circle, color: Colors.green.shade300),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${product.name} – ${variant.packLabel}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              const Text('1 packet has been successfully added to your cart.'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    duration: const Duration(seconds: 3),
+                    behavior: SnackBarBehavior.floating,
+                    margin: const EdgeInsets.all(12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ));
+              },
+              child: const Text(AppLabels.addToCart),
             )
           else
             QuantityStepper(
@@ -500,10 +545,44 @@ class _VariantRow extends ConsumerWidget {
               packets: inCart.packets,
               packetsPerCarton: variant.packetsPerCarton,
               onChanged: (c, p) {
-                if (c == 0 && p == 0) {
+                final newTotal = c * variant.packetsPerCarton + p;
+                if (newTotal == 0) {
                   ref.read(cartProvider.notifier).removeItem(cartKey);
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(
+                      content: Text('${product.name} – ${variant.packLabel} removed from cart.'),
+                      duration: const Duration(seconds: 2),
+                      behavior: SnackBarBehavior.floating,
+                      margin: const EdgeInsets.all(12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ));
                 } else {
                   ref.read(cartProvider.notifier).updateQuantity(cartKey, cartons: c, packets: p);
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(SnackBar(
+                      content: Row(
+                        children: [
+                          Icon(Icons.check_circle, color: Colors.green.shade300),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${product.name} – ${variant.packLabel}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                Text('$newTotal packets in your cart.'),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      duration: const Duration(seconds: 2),
+                      behavior: SnackBarBehavior.floating,
+                      margin: const EdgeInsets.all(12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ));
                 }
               },
             ),
@@ -527,7 +606,7 @@ class _DemoCart extends ConsumerWidget {
     final breakup = ref.watch(cartGstBreakupProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Cart')),
+      appBar: AppBar(title: const Text(AppLabels.navCart)),
       body: cart.isEmpty
           ? Center(
               child: Column(
@@ -535,9 +614,9 @@ class _DemoCart extends ConsumerWidget {
                 children: [
                   Icon(Icons.shopping_cart_outlined, size: 64, color: theme.colorScheme.onSurfaceVariant),
                   const SizedBox(height: 16),
-                  Text('Your cart is empty', style: theme.textTheme.titleMedium),
+                  Text(AppLabels.cartEmpty, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  Text('Browse the catalog to add products', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                  Text(AppLabels.cartEmptyHint, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                 ],
               ),
             )
@@ -545,7 +624,7 @@ class _DemoCart extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 ...cart.values.map((item) {
-                  final line = GstCalculator.calculateLineItem(qty: item.totalPackets, unitPrice: item.unitPrice, gstRate: item.gstRate);
+                  final lineTotal = item.totalPackets * item.unitPrice;
                   return Card(
                     margin: const EdgeInsets.only(bottom: 8),
                     child: Padding(
@@ -561,12 +640,11 @@ class _DemoCart extends ConsumerWidget {
                                   children: [
                                     Text('${item.productName} ${item.packLabel}'.trim(), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
                                     const SizedBox(height: 4),
-                                    Text('₹${item.unitPrice.toStringAsFixed(2)} × ${item.totalPackets} = ${GstCalculator.formatCurrency(line.taxable)}', style: theme.textTheme.bodySmall),
-                                    Text('+ GST ${item.gstRate}%: ${GstCalculator.formatCurrency(line.cgst + line.sgst)}', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                                    Text('${AppLabels.currencySymbol}${item.unitPrice.toStringAsFixed(2)} × ${item.totalPackets} = ${AppLabels.currencySymbol}${lineTotal.toStringAsFixed(2)}', style: theme.textTheme.bodySmall),
                                   ],
                                 ),
                               ),
-                              Text(GstCalculator.formatCurrency(line.lineTotal), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                              Text('${AppLabels.currencySymbol}${lineTotal.toStringAsFixed(2)}', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -599,10 +677,7 @@ class _DemoCart extends ConsumerWidget {
                 const SizedBox(height: 8),
                 GstBreakupCard(
                   totals: OrderTotalsResult(
-                    taxable: breakup['taxable'] ?? 0,
-                    cgst: breakup['cgst'] ?? 0,
-                    sgst: breakup['sgst'] ?? 0,
-                    igst: 0,
+                    subtotal: breakup['subtotal'] ?? 0,
                     roundOff: breakup['roundOff'] ?? 0,
                     grandTotal: (breakup['grandTotal'] ?? 0).round(),
                   ),
@@ -612,7 +687,7 @@ class _DemoCart extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      'Minimum order value: ₹${DemoData.settings.minOrderValue.toStringAsFixed(0)}',
+                      '${AppLabels.minOrderMessage}: ${AppLabels.currencySymbol}${DemoData.settings.minOrderValue.toStringAsFixed(0)}',
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
                       textAlign: TextAlign.center,
                     ),
@@ -620,10 +695,10 @@ class _DemoCart extends ConsumerWidget {
                 FilledButton.icon(
                   onPressed: () {
                     ref.read(cartProvider.notifier).clear();
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order placed successfully! (Demo mode)')));
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order placed successfully!')));
                   },
                   icon: const Icon(Icons.check),
-                  label: Text('Place Order · ₹${(breakup['grandTotal'] ?? 0).toStringAsFixed(0)}'),
+                  label: Text('${AppLabels.placeOrder} · ${AppLabels.currencySymbol}${(breakup['grandTotal'] ?? 0).toStringAsFixed(0)}'),
                 ),
                 const SizedBox(height: 80),
               ],
@@ -633,7 +708,7 @@ class _DemoCart extends ConsumerWidget {
 }
 
 // ═══════════════════════════════════════════════════════════
-//  ORDERS LIST (shared by retailer, rep, admin)
+//  ORDERS LIST
 // ═══════════════════════════════════════════════════════════
 
 class _DemoOrders extends ConsumerWidget {
@@ -654,9 +729,9 @@ class _DemoOrders extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: isAdmin ? null : AppBar(title: const Text('Orders')),
+      appBar: isAdmin ? null : AppBar(title: const Text(AppLabels.navOrders)),
       body: orders.isEmpty
-          ? const Center(child: Text('No orders'))
+          ? Center(child: Text(AppLabels.noOrders))
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: orders.length,
@@ -679,7 +754,7 @@ class _DemoOrders extends ConsumerWidget {
                         if (isAdmin || forRep)
                           Text(order.retailerSnapshot['shopName'] ?? '', style: theme.textTheme.bodyMedium),
                         Text(
-                          '${order.items.length} items · ₹${order.totals.grandTotal.toStringAsFixed(0)} · ${_dateFmtShort.format(order.createdAt)}',
+                          '${order.items.length} ${AppLabels.orderItems} · ${AppLabels.currencySymbol}${order.totals.grandTotal.toStringAsFixed(0)} · ${_dateFmtShort.format(order.createdAt)}',
                           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                         ),
                       ],
@@ -713,34 +788,30 @@ class _DemoOrderDetail extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Retailer info
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Retailer', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(AppLabels.roleRetailer, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
-                  Text(order.retailerSnapshot['shopName'] ?? '', style: theme.textTheme.bodyLarge),
-                  Text(order.retailerSnapshot['ownerName'] ?? ''),
-                  Text(order.retailerSnapshot['address'] ?? '', style: theme.textTheme.bodySmall),
-                  if (order.retailerSnapshot['gstin'] != null)
-                    Text('GSTIN: ${order.retailerSnapshot['gstin']}', style: theme.textTheme.bodySmall),
+                  Text(order.retailerSnapshot[AppLabels.shopName] ?? order.retailerSnapshot['shopName'] ?? '', style: theme.textTheme.bodyLarge),
+                  Text(order.retailerSnapshot[AppLabels.ownerName] ?? order.retailerSnapshot['ownerName'] ?? ''),
+                  Text(order.retailerSnapshot[AppLabels.address] ?? order.retailerSnapshot['address'] ?? '', style: theme.textTheme.bodySmall),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 8),
 
-          // Order items
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Items', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(AppLabels.orderItems, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 12),
                   ...order.items.map((item) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -752,14 +823,13 @@ class _DemoOrderDetail extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(item.name, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                              Text('${item.qtyDisplay} @ ₹${item.unitPrice.toStringAsFixed(2)}', style: theme.textTheme.bodySmall),
-                              Text('HSN: ${item.hsn} · GST: ${item.gstRate}%', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                              Text('${item.qtyDisplay} @ ${AppLabels.currencySymbol}${item.unitPrice.toStringAsFixed(2)}', style: theme.textTheme.bodySmall),
                               if (item.shortQty > 0)
-                                Text('Short: ${item.shortQty} pkt', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+                                Text('${AppLabels.shortQuantity}: ${item.shortQty} pkt', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
                             ],
                           ),
                         ),
-                        Text('₹${item.lineTotal.toStringAsFixed(2)}', style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
+                        Text('${AppLabels.currencySymbol}${item.lineTotal.toStringAsFixed(2)}', style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
                       ],
                     ),
                   )),
@@ -769,27 +839,22 @@ class _DemoOrderDetail extends StatelessWidget {
           ),
           const SizedBox(height: 8),
 
-          // GST Breakup
           GstBreakupCard(
             totals: OrderTotalsResult(
-              taxable: order.totals.taxable,
-              cgst: order.totals.cgst,
-              sgst: order.totals.sgst,
-              igst: order.totals.igst,
+              subtotal: order.totals.subtotal,
               roundOff: order.totals.roundOff,
               grandTotal: order.totals.grandTotal.round(),
             ),
           ),
           const SizedBox(height: 8),
 
-          // Timeline
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Timeline', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(AppLabels.timeline, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 12),
                   ...order.statusHistory.reversed.map((change) {
                     final color = AppTheme.statusColor(change.status.name);
@@ -834,7 +899,7 @@ class _DemoOrderDetail extends StatelessWidget {
                   children: [
                     Icon(Icons.cancel, color: theme.colorScheme.error),
                     const SizedBox(width: 12),
-                    Expanded(child: Text('Cancelled: ${order.cancelReason}', style: TextStyle(color: theme.colorScheme.onErrorContainer))),
+                    Expanded(child: Text('${AppLabels.statusCancelled}: ${order.cancelReason}', style: TextStyle(color: theme.colorScheme.onErrorContainer))),
                   ],
                 ),
               ),
@@ -860,7 +925,7 @@ class _DemoProfile extends ConsumerWidget {
     final user = ref.watch(demoCurrentUserProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(title: const Text(AppLabels.navProfile)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -885,13 +950,32 @@ class _DemoProfile extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 32),
+          const SizedBox(height: 16),
+          FilledButton.tonal(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const EditProfilePage())),
+            child: const Text('Edit Profile'),
+          ),
+          const SizedBox(height: 16),
           const Divider(),
-          ListTile(leading: const Icon(Icons.language), title: const Text('Language'), trailing: const Text('English')),
-          ListTile(leading: const Icon(Icons.dark_mode), title: const Text('Dark Mode'), trailing: Switch(value: false, onChanged: (_) {})),
-          ListTile(leading: const Icon(Icons.info_outline), title: const Text('App Version'), trailing: const Text('1.0.0-demo')),
+          ListTile(
+            leading: const Icon(Icons.person_add_outlined),
+            title: const Text('New User Registration'),
+            subtitle: const Text('Submit a new registration request'),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegistrationFormPage())),
+          ),
+          ListTile(leading: const Icon(Icons.language), title: const Text(AppLabels.language), trailing: const Text(AppLabels.english)),
+          ListTile(
+            leading: const Icon(Icons.dark_mode),
+            title: const Text(AppLabels.darkMode),
+            trailing: Switch(
+              value: ref.watch(themeModeProvider) == ThemeMode.dark,
+              onChanged: (on) => ref.read(themeModeProvider.notifier).state = on ? ThemeMode.dark : ThemeMode.light,
+            ),
+          ),
+          ListTile(leading: const Icon(Icons.info_outline), title: const Text(AppLabels.appVersion), trailing: const Text(AppLabels.versionNumber)),
           ListTile(
             leading: Icon(Icons.logout, color: theme.colorScheme.error),
-            title: Text('Sign Out', style: TextStyle(color: theme.colorScheme.error)),
+            title: Text(AppLabels.signOutButton, style: TextStyle(color: theme.colorScheme.error)),
             onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sign out: available in live mode'))),
           ),
         ],
@@ -924,25 +1008,25 @@ class _DemoRepHome extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Home'),
-        actions: [IconButton(icon: const Icon(Icons.notifications_outlined), onPressed: () {})],
+        title: const Text(AppLabels.navHome),
+        actions: [_NotificationBell(userId: user.uid)],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Hello, ${user.name}!', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+          Text('${AppLabels.helloPrefix}, ${user.name}!', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 24),
           Row(
             children: [
-              _StatCard(label: "Today's Orders", value: '${todayOrders.length}', icon: Icons.receipt_long, color: theme.colorScheme.primary),
+              _StatCard(label: AppLabels.todayOrders, value: '${todayOrders.length}', icon: Icons.receipt_long, color: theme.colorScheme.primary),
               const SizedBox(width: 12),
-              _StatCard(label: 'Pending', value: '${pendingOrders.length}', icon: Icons.pending_actions, color: Colors.orange),
+              _StatCard(label: AppLabels.pendingOrders, value: '${pendingOrders.length}', icon: Icons.pending_actions, color: Colors.orange),
               const SizedBox(width: 12),
-              _StatCard(label: 'Retailers', value: '${assignedRetailers.length}', icon: Icons.store, color: Colors.teal),
+              _StatCard(label: AppLabels.navRetailers, value: '${assignedRetailers.length}', icon: Icons.store, color: Colors.teal),
             ],
           ),
           const SizedBox(height: 24),
-          Text('Recent Orders', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          Text(AppLabels.recentOrders, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           ...orders.take(5).map((order) => Card(
             margin: const EdgeInsets.only(bottom: 8),
@@ -954,7 +1038,7 @@ class _DemoRepHome extends ConsumerWidget {
                   StatusBadge(status: order.status.name),
                 ],
               ),
-              subtitle: Text('${order.retailerSnapshot['shopName']} · ₹${order.totals.grandTotal.toStringAsFixed(0)}'),
+              subtitle: Text('${order.retailerSnapshot['shopName']} · ${AppLabels.currencySymbol}${order.totals.grandTotal.toStringAsFixed(0)}'),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _DemoOrderDetail(order: order))),
             ),
           )),
@@ -969,23 +1053,28 @@ class _StatCard extends StatelessWidget {
   final String value;
   final IconData icon;
   final Color color;
-  const _StatCard({required this.label, required this.value, required this.icon, required this.color});
+  final VoidCallback? onTap;
+  const _StatCard({required this.label, required this.value, required this.icon, required this.color, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Expanded(
       child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              Icon(icon, color: color, size: 28),
-              const SizedBox(height: 8),
-              Text(value, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 4),
-              Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant), textAlign: TextAlign.center),
-            ],
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Icon(icon, color: color, size: 28),
+                const SizedBox(height: 8),
+                Text(value, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant), textAlign: TextAlign.center),
+              ],
+            ),
           ),
         ),
       ),
@@ -1007,7 +1096,7 @@ class _DemoRepRetailers extends ConsumerWidget {
     final retailers = DemoData.retailers.where((r) => r.repId == user.repId).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My Retailers')),
+      appBar: AppBar(title: const Text(AppLabels.myRetailers)),
       body: ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: retailers.length,
@@ -1039,7 +1128,9 @@ class _DemoRepRetailers extends ConsumerWidget {
 // ═══════════════════════════════════════════════════════════
 
 class _DemoAdminDashboard extends StatelessWidget {
-  const _DemoAdminDashboard();
+  const _DemoAdminDashboard({this.onNavigateTab});
+
+  final void Function(int tabIndex)? onNavigateTab;
 
   @override
   Widget build(BuildContext context) {
@@ -1050,27 +1141,27 @@ class _DemoAdminDashboard extends StatelessWidget {
     final active = DemoData.retailers.where((r) => r.status == RetailerStatus.active).length;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Dashboard')),
+      appBar: AppBar(title: const Text(AppLabels.navDashboard)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('Sri Balaji Snacks', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+          Text(AppLabels.businessName, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
-          Text('Admin Dashboard', style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+          Text(AppLabels.adminPanel, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           const SizedBox(height: 24),
           Row(children: [
-            _StatCard(label: 'Total Orders', value: '${orders.length}', icon: Icons.receipt_long, color: theme.colorScheme.primary),
+            _StatCard(label: AppLabels.totalOrders, value: '${orders.length}', icon: Icons.receipt_long, color: theme.colorScheme.primary, onTap: () => onNavigateTab?.call(1)),
             const SizedBox(width: 12),
-            _StatCard(label: 'Revenue', value: '₹${(totalRevenue / 1000).toStringAsFixed(1)}K', icon: Icons.currency_rupee, color: Colors.green),
+            _StatCard(label: AppLabels.totalRevenue, value: '${AppLabels.currencySymbol}${(totalRevenue / 1000).toStringAsFixed(1)}K', icon: Icons.currency_rupee, color: Colors.green, onTap: () => onNavigateTab?.call(7)),
           ]),
           const SizedBox(height: 12),
           Row(children: [
-            _StatCard(label: 'Pending', value: '$pending', icon: Icons.pending_actions, color: Colors.orange),
+            _StatCard(label: AppLabels.pendingOrders, value: '$pending', icon: Icons.pending_actions, color: Colors.orange, onTap: () => onNavigateTab?.call(1)),
             const SizedBox(width: 12),
-            _StatCard(label: 'Retailers', value: '$active', icon: Icons.store, color: Colors.teal),
+            _StatCard(label: AppLabels.activeRetailers, value: '$active', icon: Icons.store, color: Colors.teal, onTap: () => onNavigateTab?.call(4)),
           ]),
           const SizedBox(height: 24),
-          Text('Recent Orders', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          Text(AppLabels.recentOrders, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           ...orders.take(5).map((order) => Card(
             margin: const EdgeInsets.only(bottom: 8),
@@ -1082,7 +1173,7 @@ class _DemoAdminDashboard extends StatelessWidget {
                   StatusBadge(status: order.status.name),
                 ],
               ),
-              subtitle: Text('${order.retailerSnapshot['shopName']} · ${order.items.length} items · ₹${order.totals.grandTotal.toStringAsFixed(0)}'),
+              subtitle: Text('${order.retailerSnapshot['shopName']} · ${order.items.length} ${AppLabels.orderItems} · ${AppLabels.currencySymbol}${order.totals.grandTotal.toStringAsFixed(0)}'),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _DemoOrderDetail(order: order))),
             ),
           )),
@@ -1101,41 +1192,100 @@ class _DemoAdminProducts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final productsByCategory = <String, List<Product>>{};
-    for (final p in DemoData.products) {
-      productsByCategory.putIfAbsent(p.categoryId, () => []).add(p);
-    }
     final catMap = {for (final c in DemoData.categories) c.id: c.name};
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Products')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          for (final entry in productsByCategory.entries) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 8),
-              child: Text(catMap[entry.key] ?? entry.key, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-            ),
-            ...entry.value.map((p) => Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ExpansionTile(
-                leading: AvailabilityBadge(availability: p.availability),
-                title: Text(p.name),
-                subtitle: Text('HSN: ${p.hsn} · GST: ${p.gstRate}%'),
-                children: [
-                  for (final v in p.variants)
-                    ListTile(
-                      dense: true,
-                      title: Text('${v.packLabel} (${v.sku})'),
-                      subtitle: Text('Price: ₹${v.price} · MRP: ₹${v.mrp} · ${v.packetsPerCarton} pkt/ctn'),
-                    ),
-                ],
+    return SnowTableView<Product>(
+      title: AppLabels.navProducts,
+      items: DemoData.products,
+      searchableText: (p) => '${p.name} ${catMap[p.categoryId] ?? ''} ${p.variants.map((v) => v.sku).join(' ')}',
+      emptyMessage: 'No products found',
+      columns: [
+        SnowColumn(
+          label: 'Product',
+          cellBuilder: (p) => Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          sortKey: (p) => p.name,
+          textValue: (p) => p.name,
+        ),
+        SnowColumn(
+          label: 'Category',
+          cellBuilder: (p) => Text(catMap[p.categoryId] ?? p.categoryId),
+          sortKey: (p) => catMap[p.categoryId] ?? p.categoryId,
+          textValue: (p) => catMap[p.categoryId] ?? p.categoryId,
+        ),
+        SnowColumn(
+          label: 'Variants',
+          cellBuilder: (p) => Text('${p.variants.length}'),
+          sortKey: (p) => p.variants.length,
+          numeric: true,
+          textValue: (p) => '${p.variants.length}',
+        ),
+        SnowColumn(
+          label: 'Availability',
+          cellBuilder: (p) => AvailabilityBadge(availability: p.availability),
+          sortKey: (p) => p.availability.name,
+          textValue: (p) => p.availability.name,
+        ),
+        SnowColumn(
+          label: 'Status',
+          cellBuilder: (p) {
+            return Chip(
+              label: Text(p.active ? 'ACTIVE' : 'INACTIVE', style: TextStyle(fontSize: 11, color: p.active ? Colors.green : Colors.grey)),
+              backgroundColor: (p.active ? Colors.green : Colors.grey).withValues(alpha: 0.1),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            );
+          },
+          textValue: (p) => p.active ? 'Active' : 'Inactive',
+        ),
+      ],
+      onRowTap: (product) {
+        _showProductDetail(context, product, catMap[product.categoryId] ?? product.categoryId);
+      },
+    );
+  }
+
+  void _showProductDetail(BuildContext context, Product product, String category) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(product.name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text(category, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary)),
+            const Divider(height: 24),
+            _DetailRow(label: 'Product ID', value: product.id),
+            _DetailRow(label: 'Category', value: category),
+            _DetailRow(label: 'Availability', value: product.availability.name),
+            _DetailRow(label: 'Status', value: product.active ? 'Active' : 'Inactive'),
+            const SizedBox(height: 16),
+            Text('Variants', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            for (final v in product.variants)
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(v.packLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      Text('SKU: ${v.sku} · Price: ${AppLabels.currencySymbol}${v.price} · MRP: ${AppLabels.currencySymbol}${v.mrp}'),
+                    ],
+                  ),
+                ),
               ),
-            )),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1145,63 +1295,90 @@ class _DemoAdminProducts extends StatelessWidget {
 //  ADMIN — Stock
 // ═══════════════════════════════════════════════════════════
 
+class _StockRow {
+  final String productName;
+  final String variantLabel;
+  final Stock stock;
+  const _StockRow({required this.productName, required this.variantLabel, required this.stock});
+}
+
 class _DemoAdminStock extends StatelessWidget {
   const _DemoAdminStock();
 
   @override
   Widget build(BuildContext context) {
     final stockMap = {for (final s in DemoData.stock) s.stockKey: s};
-
-    final rows = <({String productName, String variantLabel, Stock stock})>[];
+    final rows = <_StockRow>[];
     for (final product in DemoData.products) {
       for (final variant in product.variants) {
         final key = '${product.id}_${variant.variantId}';
         final stock = stockMap[key];
         if (stock != null) {
-          rows.add((productName: product.name, variantLabel: variant.packLabel, stock: stock));
+          rows.add(_StockRow(productName: product.name, variantLabel: variant.packLabel, stock: stock));
         }
       }
     }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Stock')),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        scrollDirection: Axis.vertical,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columns: const [
-              DataColumn(label: Text('Product')),
-              DataColumn(label: Text('Variant')),
-              DataColumn(label: Text('On Hand'), numeric: true),
-              DataColumn(label: Text('Reserved'), numeric: true),
-              DataColumn(label: Text('Available'), numeric: true),
-              DataColumn(label: Text('Status')),
-            ],
-            rows: rows.map((r) {
-              final s = r.stock;
-              final statusColor = s.isOutOfStock ? Colors.red : s.isLowStock ? Colors.orange : Colors.green;
-              final statusLabel = s.isOutOfStock ? 'Out' : s.isLowStock ? 'Low' : 'OK';
-
-              return DataRow(cells: [
-                DataCell(Text(r.productName)),
-                DataCell(Text(r.variantLabel)),
-                DataCell(Text('${s.onHand}')),
-                DataCell(Text('${s.reserved}')),
-                DataCell(Text('${s.available}', style: TextStyle(fontWeight: FontWeight.bold, color: statusColor))),
-                DataCell(Chip(
-                  label: Text(statusLabel, style: TextStyle(fontSize: 11, color: statusColor)),
-                  backgroundColor: statusColor.withValues(alpha: 0.1),
-                  side: BorderSide.none,
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                )),
-              ]);
-            }).toList(),
-          ),
+    return SnowTableView<_StockRow>(
+      title: AppLabels.navStock,
+      items: rows,
+      searchableText: (r) => '${r.productName} ${r.variantLabel}',
+      emptyMessage: 'No stock records found',
+      columns: [
+        SnowColumn(
+          label: AppLabels.productName,
+          cellBuilder: (r) => Text(r.productName, style: const TextStyle(fontWeight: FontWeight.w600)),
+          sortKey: (r) => r.productName,
+          textValue: (r) => r.productName,
         ),
-      ),
+        SnowColumn(
+          label: AppLabels.variant,
+          cellBuilder: (r) => Text(r.variantLabel),
+          sortKey: (r) => r.variantLabel,
+          textValue: (r) => r.variantLabel,
+        ),
+        SnowColumn(
+          label: AppLabels.onHand,
+          cellBuilder: (r) => Text('${r.stock.onHand}'),
+          sortKey: (r) => r.stock.onHand,
+          numeric: true,
+          textValue: (r) => '${r.stock.onHand}',
+        ),
+        SnowColumn(
+          label: AppLabels.reserved,
+          cellBuilder: (r) => Text('${r.stock.reserved}'),
+          sortKey: (r) => r.stock.reserved,
+          numeric: true,
+          textValue: (r) => '${r.stock.reserved}',
+        ),
+        SnowColumn(
+          label: AppLabels.available,
+          cellBuilder: (r) {
+            final s = r.stock;
+            final statusColor = s.isOutOfStock ? Colors.red : s.isLowStock ? Colors.orange : Colors.green;
+            return Text('${s.available}', style: TextStyle(fontWeight: FontWeight.bold, color: statusColor));
+          },
+          sortKey: (r) => r.stock.available,
+          numeric: true,
+          textValue: (r) => '${r.stock.available}',
+        ),
+        SnowColumn(
+          label: AppLabels.stockStatus,
+          cellBuilder: (r) {
+            final s = r.stock;
+            final statusColor = s.isOutOfStock ? Colors.red : s.isLowStock ? Colors.orange : Colors.green;
+            final statusLabel = s.isOutOfStock ? AppLabels.outOfStock : s.isLowStock ? AppLabels.lowStock : 'OK';
+            return Chip(
+              label: Text(statusLabel, style: TextStyle(fontSize: 11, color: statusColor)),
+              backgroundColor: statusColor.withValues(alpha: 0.1),
+              side: BorderSide.none,
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+            );
+          },
+          textValue: (r) => r.stock.isOutOfStock ? 'Out of Stock' : r.stock.isLowStock ? 'Low Stock' : 'OK',
+        ),
+      ],
     );
   }
 }
@@ -1215,68 +1392,118 @@ class _DemoAdminRetailers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final repMap = {for (final r in DemoData.reps) r.id: r.name};
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Retailers')),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: DemoData.retailers.length,
-        itemBuilder: (ctx, i) {
-          final r = DemoData.retailers[i];
-          final isPending = r.status == RetailerStatus.pending;
-          final statusColor = switch (r.status) {
-            RetailerStatus.active => Colors.green,
-            RetailerStatus.pending => Colors.orange,
-            RetailerStatus.inactive => Colors.grey,
-          };
+    return SnowTableView<Retailer>(
+      title: AppLabels.navRetailers,
+      items: DemoData.retailers,
+      searchableText: (r) => '${r.shopName} ${r.ownerName} ${r.phone} ${r.area}',
+      emptyMessage: 'No retailers found',
+      columns: [
+        SnowColumn(
+          label: 'Shop Name',
+          cellBuilder: (r) => Text(r.shopName, style: const TextStyle(fontWeight: FontWeight.w600)),
+          sortKey: (r) => r.shopName,
+          textValue: (r) => r.shopName,
+        ),
+        SnowColumn(
+          label: 'Owner',
+          cellBuilder: (r) => Text(r.ownerName),
+          sortKey: (r) => r.ownerName,
+          textValue: (r) => r.ownerName,
+        ),
+        SnowColumn(
+          label: 'Phone',
+          cellBuilder: (r) => Text(r.phone),
+          textValue: (r) => r.phone,
+        ),
+        SnowColumn(
+          label: 'Area',
+          cellBuilder: (r) => Text('${r.area}, ${r.state}'),
+          sortKey: (r) => r.area,
+          textValue: (r) => '${r.area}, ${r.state}',
+        ),
+        SnowColumn(
+          label: AppLabels.repName,
+          cellBuilder: (r) => Text(repMap[r.repId] ?? r.repId),
+          textValue: (r) => repMap[r.repId] ?? r.repId,
+        ),
+        SnowColumn(
+          label: 'Status',
+          cellBuilder: (r) {
+            final statusColor = switch (r.status) {
+              RetailerStatus.active => Colors.green,
+              RetailerStatus.pending => Colors.orange,
+              RetailerStatus.inactive => Colors.grey,
+            };
+            return Chip(
+              label: Text(r.status.name.toUpperCase(), style: TextStyle(fontSize: 11, color: statusColor)),
+              backgroundColor: statusColor.withValues(alpha: 0.1),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            );
+          },
+          sortKey: (r) => r.status.name,
+          textValue: (r) => r.status.name,
+        ),
+      ],
+      onRowTap: (retailer) {
+        _showRetailerDetail(context, retailer, repMap[retailer.repId] ?? retailer.repId);
+      },
+    );
+  }
 
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: Text(r.shopName, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600))),
-                      Chip(
-                        label: Text(r.status.name.toUpperCase(), style: TextStyle(fontSize: 11, color: statusColor)),
-                        backgroundColor: statusColor.withValues(alpha: 0.1),
-                        side: BorderSide.none,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ],
-                  ),
-                  Text('${r.ownerName} · ${r.phone}'),
-                  Text('${r.area}, ${r.state}', style: theme.textTheme.bodySmall),
-                  Text('Rep: ${repMap[r.repId] ?? r.repId}', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                  if (r.gstin != null)
-                    Text('GSTIN: ${r.gstin}', style: theme.textTheme.bodySmall),
-                  if (isPending)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Row(
-                        children: [
-                          FilledButton.tonal(
-                            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Approved! (Demo mode)'))),
-                            child: const Text('Approve'),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Rejected (Demo mode)'))),
-                            child: const Text('Reject'),
-                          ),
-                        ],
-                      ),
+  void _showRetailerDetail(BuildContext context, Retailer retailer, String repName) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(retailer.shopName, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text(retailer.ownerName, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            const Divider(height: 24),
+            _DetailRow(label: 'Retailer ID', value: retailer.id),
+            _DetailRow(label: 'Owner', value: retailer.ownerName),
+            _DetailRow(label: 'Phone', value: retailer.phone),
+            _DetailRow(label: 'Address', value: retailer.address),
+            _DetailRow(label: 'Area', value: '${retailer.area}, ${retailer.state}'),
+            if (retailer.gstin != null) _DetailRow(label: 'GSTIN', value: retailer.gstin!),
+            _DetailRow(label: 'Rep', value: repName),
+            _DetailRow(label: 'Status', value: retailer.status.name),
+            if (retailer.status == RetailerStatus.pending)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Row(
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Approved!')));
+                      },
+                      child: const Text(AppLabels.approve),
                     ),
-                ],
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Rejected')));
+                      },
+                      child: const Text(AppLabels.reject),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+          ],
+        ),
       ),
     );
   }
@@ -1291,35 +1518,348 @@ class _DemoAdminReps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return SnowTableView<Rep>(
+      title: AppLabels.navReps,
+      items: DemoData.reps,
+      searchableText: (r) => '${r.name} ${r.phone}',
+      emptyMessage: 'No reps found',
+      columns: [
+        SnowColumn(
+          label: 'Name',
+          cellBuilder: (r) => Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          sortKey: (r) => r.name,
+          textValue: (r) => r.name,
+        ),
+        SnowColumn(
+          label: 'Phone',
+          cellBuilder: (r) => Text(r.phone),
+          textValue: (r) => r.phone,
+        ),
+        SnowColumn(
+          label: 'Assigned Retailers',
+          cellBuilder: (r) {
+            final count = DemoData.retailers.where((ret) => ret.repId == r.id).length;
+            return Text('$count');
+          },
+          sortKey: (r) => DemoData.retailers.where((ret) => ret.repId == r.id).length,
+          numeric: true,
+          textValue: (r) => '${DemoData.retailers.where((ret) => ret.repId == r.id).length}',
+        ),
+        SnowColumn(
+          label: 'Status',
+          cellBuilder: (r) {
+            return Chip(
+              label: Text(r.active ? 'ACTIVE' : 'INACTIVE', style: TextStyle(fontSize: 11, color: r.active ? Colors.green : Colors.grey)),
+              backgroundColor: (r.active ? Colors.green : Colors.grey).withValues(alpha: 0.1),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            );
+          },
+          textValue: (r) => r.active ? 'Active' : 'Inactive',
+        ),
+      ],
+      onRowTap: (rep) {
+        _showRepDetail(context, rep);
+      },
+    );
+  }
+
+  void _showRepDetail(BuildContext context, Rep rep) {
     final theme = Theme.of(context);
+    final assignedRetailers = DemoData.retailers.where((r) => r.repId == rep.id).toList();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 0.5,
+        maxChildSize: 0.8,
+        expand: false,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(rep.name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            const Divider(height: 24),
+            _DetailRow(label: 'Rep ID', value: rep.id),
+            _DetailRow(label: 'Phone', value: rep.phone),
+            _DetailRow(label: 'Status', value: rep.active ? 'Active' : 'Inactive'),
+            _DetailRow(label: 'Retailers', value: '${assignedRetailers.length}'),
+            if (assignedRetailers.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('Assigned Retailers', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              for (final r in assignedRetailers)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(r.shopName),
+                  subtitle: Text('${r.ownerName} · ${r.area}'),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Sales Reps')),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: DemoData.reps.length,
-        itemBuilder: (ctx, i) {
-          final rep = DemoData.reps[i];
-          final assignedCount = DemoData.retailers.where((r) => r.repId == rep.id).length;
+// ═══════════════════════════════════════════════════════════
+//  ADMIN — Users (ServiceNow-style sys_user table)
+// ═══════════════════════════════════════════════════════════
 
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: theme.colorScheme.primaryContainer,
-                child: Text(rep.name[0], style: TextStyle(color: theme.colorScheme.onPrimaryContainer)),
-              ),
-              title: Text(rep.name, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-              subtitle: Text('${rep.phone} · $assignedCount retailers assigned'),
-              trailing: Chip(
-                label: Text(rep.active ? 'ACTIVE' : 'INACTIVE', style: TextStyle(fontSize: 11, color: rep.active ? Colors.green : Colors.grey)),
-                backgroundColor: (rep.active ? Colors.green : Colors.grey).withValues(alpha: 0.1),
-                side: BorderSide.none,
-                visualDensity: VisualDensity.compact,
-              ),
+class _DemoAdminUsers extends ConsumerWidget {
+  const _DemoAdminUsers();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final users = ref.watch(demoAllUsersProvider);
+    final groups = ref.watch(demoGroupsProvider);
+    final members = ref.watch(demoUserGroupMembersProvider);
+    final groupMap = {for (final g in groups) g.id: g.name};
+
+    String userGroups(String uid) {
+      final gids = members.where((m) => m.userId == uid).map((m) => m.groupId);
+      return gids.map((id) => groupMap[id] ?? id).join(', ');
+    }
+
+    return SnowTableView<AppUser>(
+      title: 'Users',
+      items: users,
+      searchableText: (u) => '${u.name} ${u.phone} ${u.role.name}',
+      emptyMessage: 'No users found',
+      columns: [
+        SnowColumn(
+          label: 'Name',
+          cellBuilder: (u) => Text(u.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          sortKey: (u) => u.name,
+          textValue: (u) => u.name,
+        ),
+        SnowColumn(
+          label: 'Phone',
+          cellBuilder: (u) => Text(u.phone),
+          textValue: (u) => u.phone,
+        ),
+        SnowColumn(
+          label: 'Role',
+          cellBuilder: (u) {
+            final color = switch (u.role) {
+              UserRole.owner => Colors.purple,
+              UserRole.rep => Colors.blue,
+              UserRole.retailer => Colors.teal,
+            };
+            return Chip(
+              label: Text(u.role.name.toUpperCase(), style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600)),
+              backgroundColor: color.withValues(alpha: 0.1),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            );
+          },
+          sortKey: (u) => u.role.name,
+          textValue: (u) => u.role.name,
+        ),
+        SnowColumn(
+          label: 'Groups',
+          cellBuilder: (u) => Text(userGroups(u.uid)),
+          textValue: (u) => userGroups(u.uid),
+        ),
+        SnowColumn(
+          label: 'Status',
+          cellBuilder: (u) {
+            final active = u.active;
+            return Chip(
+              label: Text(active ? 'ACTIVE' : 'INACTIVE', style: TextStyle(fontSize: 11, color: active ? Colors.green : Colors.grey)),
+              backgroundColor: (active ? Colors.green : Colors.grey).withValues(alpha: 0.1),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            );
+          },
+          textValue: (u) => u.active ? 'Active' : 'Inactive',
+        ),
+      ],
+      onRowTap: (user) {
+        _showUserDetail(context, user, userGroups(user.uid));
+      },
+    );
+  }
+
+  void _showUserDetail(BuildContext context, AppUser user, String groups) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.all(24),
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                  child: Text(user.name[0].toUpperCase(), style: theme.textTheme.headlineSmall?.copyWith(color: theme.colorScheme.onPrimaryContainer)),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(user.name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                      Text(user.role.name.toUpperCase(), style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary)),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          );
-        },
+            const Divider(height: 32),
+            _DetailRow(label: 'User ID', value: user.uid),
+            _DetailRow(label: 'Phone', value: user.phone),
+            _DetailRow(label: 'Role', value: user.role.name),
+            _DetailRow(label: 'Groups', value: groups),
+            _DetailRow(label: 'Status', value: user.active ? 'Active' : 'Inactive'),
+            if (user.repId != null) _DetailRow(label: 'Rep ID', value: user.repId!),
+            if (user.retailerId != null) _DetailRow(label: 'Retailer ID', value: user.retailerId!),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ADMIN — Groups (ServiceNow-style sys_user_group table)
+// ═══════════════════════════════════════════════════════════
+
+class _DemoAdminGroups extends ConsumerWidget {
+  const _DemoAdminGroups();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final groups = ref.watch(demoGroupsProvider);
+    final members = ref.watch(demoUserGroupMembersProvider);
+    final allUsers = ref.watch(demoAllUsersProvider);
+    final userMap = {for (final u in allUsers) u.uid: u.name};
+
+    int memberCount(String groupId) {
+      return members.where((m) => m.groupId == groupId).length;
+    }
+
+    String memberNames(String groupId) {
+      return members
+          .where((m) => m.groupId == groupId)
+          .map((m) => userMap[m.userId] ?? m.userId)
+          .join(', ');
+    }
+
+    return SnowTableView<UserGroup>(
+      title: 'Groups',
+      items: groups,
+      searchableText: (g) => '${g.name} ${g.description} ${g.type}',
+      emptyMessage: 'No groups found',
+      columns: [
+        SnowColumn(
+          label: 'Group Name',
+          cellBuilder: (g) => Text(g.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          sortKey: (g) => g.name,
+          textValue: (g) => g.name,
+        ),
+        SnowColumn(
+          label: 'Description',
+          cellBuilder: (g) => Text(g.description),
+          textValue: (g) => g.description,
+        ),
+        SnowColumn(
+          label: 'Type',
+          cellBuilder: (g) {
+            final color = g.type == 'role' ? Colors.indigo : Colors.orange;
+            return Chip(
+              label: Text(g.type.toUpperCase(), style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600)),
+              backgroundColor: color.withValues(alpha: 0.1),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            );
+          },
+          sortKey: (g) => g.type,
+          textValue: (g) => g.type,
+        ),
+        SnowColumn(
+          label: 'Members',
+          cellBuilder: (g) => Text('${memberCount(g.id)}'),
+          sortKey: (g) => memberCount(g.id),
+          numeric: true,
+          textValue: (g) => '${memberCount(g.id)}',
+        ),
+        SnowColumn(
+          label: 'Status',
+          cellBuilder: (g) {
+            return Chip(
+              label: Text(g.active ? 'ACTIVE' : 'INACTIVE', style: TextStyle(fontSize: 11, color: g.active ? Colors.green : Colors.grey)),
+              backgroundColor: (g.active ? Colors.green : Colors.grey).withValues(alpha: 0.1),
+              side: BorderSide.none,
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            );
+          },
+          textValue: (g) => g.active ? 'Active' : 'Inactive',
+        ),
+      ],
+      onRowTap: (group) {
+        _showGroupDetail(context, group, memberNames(group.id), memberCount(group.id));
+      },
+    );
+  }
+
+  void _showGroupDetail(BuildContext context, UserGroup group, String memberNames, int memberCount) {
+    final theme = Theme.of(context);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => DraggableScrollableSheet(
+        initialChildSize: 0.5,
+        maxChildSize: 0.8,
+        expand: false,
+        builder: (ctx, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(group.name, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text(group.description, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            const Divider(height: 32),
+            _DetailRow(label: 'Group ID', value: group.id),
+            _DetailRow(label: 'Type', value: group.type),
+            _DetailRow(label: 'Status', value: group.active ? 'Active' : 'Inactive'),
+            _DetailRow(label: 'Members ($memberCount)', value: memberNames.isEmpty ? 'None' : memberNames),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+  const _DetailRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 120, child: Text(label, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant))),
+          Expanded(child: Text(value, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500))),
+        ],
       ),
     );
   }
@@ -1338,15 +1878,15 @@ class _DemoAdminDispatch extends StatelessWidget {
     final dispatchable = DemoData.orders.where((o) => o.status == OrderStatus.confirmed || o.status == OrderStatus.packed).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Dispatch')),
+      appBar: AppBar(title: const Text(AppLabels.navDispatch)),
       body: dispatchable.isEmpty
-          ? const Center(child: Text('No orders ready for dispatch'))
+          ? Center(child: Text(AppLabels.noDispatchOrders))
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: dispatchable.length,
               itemBuilder: (ctx, i) {
                 final order = dispatchable[i];
-                final nextAction = order.status == OrderStatus.confirmed ? 'Mark Packed' : 'Mark Dispatched';
+                final nextAction = order.status == OrderStatus.confirmed ? AppLabels.markPacked : AppLabels.markDispatched;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 8),
                   child: Padding(
@@ -1363,11 +1903,11 @@ class _DemoAdminDispatch extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(order.retailerSnapshot['shopName'] ?? ''),
-                        Text('${order.retailerSnapshot['address'] ?? ''} · ${order.items.length} items · ₹${order.totals.grandTotal.toStringAsFixed(0)}',
+                        Text('${order.retailerSnapshot['address'] ?? ''} · ${order.items.length} ${AppLabels.orderItems} · ${AppLabels.currencySymbol}${order.totals.grandTotal.toStringAsFixed(0)}',
                             style: theme.textTheme.bodySmall),
                         const SizedBox(height: 12),
                         FilledButton.tonal(
-                          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$nextAction done! (Demo mode)'))),
+                          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$nextAction done!'))),
                           child: Text(nextAction),
                         ),
                       ],
@@ -1391,7 +1931,7 @@ class _DemoAdminReports extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Reports')),
+      appBar: AppBar(title: const Text(AppLabels.navReports)),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -1400,10 +1940,10 @@ class _DemoAdminReports extends StatelessWidget {
             children: [
               Icon(Icons.bar_chart, size: 64, color: theme.colorScheme.onSurfaceVariant),
               const SizedBox(height: 16),
-              Text('Reports', style: theme.textTheme.titleLarge),
+              Text(AppLabels.navReports, style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),
               Text(
-                'Sales analytics, GST summaries, stock movement reports,\nand collection tracking will be available here.',
+                'Sales analytics, stock movement reports,\nand collection tracking will be available here.',
                 style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
@@ -1428,7 +1968,7 @@ class _DemoAdminSettings extends StatelessWidget {
     final s = DemoData.settings;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: const Text(AppLabels.navSettings)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -1438,14 +1978,13 @@ class _DemoAdminSettings extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Business Details', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(AppLabels.businessDetails, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 16),
-                  _SettingsRow(label: 'Legal Name', value: s.legalName),
-                  _SettingsRow(label: 'GSTIN', value: s.gstin),
-                  _SettingsRow(label: 'Address', value: s.address),
-                  _SettingsRow(label: 'State', value: s.state),
-                  _SettingsRow(label: 'Invoice Prefix', value: s.invoicePrefix),
-                  _SettingsRow(label: 'Min Order Value', value: '₹${s.minOrderValue.toStringAsFixed(0)}'),
+                  _SettingsRow(label: AppLabels.legalName, value: s.legalName),
+                  _SettingsRow(label: AppLabels.address, value: s.address),
+                  _SettingsRow(label: AppLabels.state, value: s.state),
+                  _SettingsRow(label: AppLabels.invoicePrefix, value: s.invoicePrefix),
+                  _SettingsRow(label: AppLabels.minOrderValue, value: '${AppLabels.currencySymbol}${s.minOrderValue.toStringAsFixed(0)}'),
                 ],
               ),
             ),
@@ -1457,23 +1996,23 @@ class _DemoAdminSettings extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('App Settings', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  Text(AppLabels.appSettings, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 16),
                   SwitchListTile(
-                    title: const Text('Allow self-registration'),
-                    subtitle: const Text('Let retailers sign up without approval'),
+                    title: const Text(AppLabels.allowSelfRegistration),
+                    subtitle: const Text(AppLabels.selfRegistrationHint),
                     value: false,
                     onChanged: (_) {},
                   ),
                   SwitchListTile(
-                    title: const Text('Auto-confirm orders'),
-                    subtitle: const Text('Skip manual confirmation step'),
+                    title: const Text(AppLabels.autoConfirmOrders),
+                    subtitle: const Text(AppLabels.autoConfirmHint),
                     value: false,
                     onChanged: (_) {},
                   ),
                   SwitchListTile(
-                    title: const Text('Low stock alerts'),
-                    subtitle: const Text('Send notifications when stock is low'),
+                    title: const Text(AppLabels.lowStockAlerts),
+                    subtitle: const Text(AppLabels.lowStockAlertsHint),
                     value: true,
                     onChanged: (_) {},
                   ),
@@ -1483,6 +2022,34 @@ class _DemoAdminSettings extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  NOTIFICATION BELL (badge + tap)
+// ═══════════════════════════════════════════════════════════
+
+class _NotificationBell extends ConsumerWidget {
+  final String userId;
+  const _NotificationBell({required this.userId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(demoUnreadCountProvider(userId));
+
+    return IconButton(
+      icon: Badge(
+        isLabelVisible: unread > 0,
+        label: Text('$unread'),
+        child: const Icon(Icons.notifications_outlined),
+      ),
+      onPressed: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => NotificationListPage(userId: userId)),
+        );
+      },
     );
   }
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../shared/utils/gst_calculator.dart';
+import '../../../core/constants/app_labels.dart';
 import '../../../shared/widgets/quantity_stepper.dart';
 import '../providers/cart_providers.dart';
 
@@ -12,11 +12,7 @@ class CartItemCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final line = GstCalculator.calculateLineItem(
-      qty: item.totalPackets,
-      unitPrice: item.unitPrice,
-      gstRate: item.gstRate,
-    );
+    final lineTotal = item.totalPackets * item.unitPrice;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -37,7 +33,7 @@ class CartItemCard extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '₹${item.unitPrice.toStringAsFixed(2)}/pkt × ${item.totalPackets} pkt',
+                        '${AppLabels.currencySymbol}${item.unitPrice.toStringAsFixed(2)}${AppLabels.pricePerPacket} × ${item.totalPackets} pkt',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -72,22 +68,11 @@ class CartItemCard extends ConsumerWidget {
                   },
                 ),
                 const Spacer(),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '₹${line.lineTotal.toStringAsFixed(2)}',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      'Tax: ₹${(line.cgst + line.sgst).toStringAsFixed(2)}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                Text(
+                  '${AppLabels.currencySymbol}${lineTotal.toStringAsFixed(2)}',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),

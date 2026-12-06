@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-class QuantityStepper extends StatelessWidget {
+class QuantityStepper extends StatefulWidget {
   const QuantityStepper({
     super.key,
     required this.cartons,
@@ -18,65 +19,44 @@ class QuantityStepper extends StatelessWidget {
   final int? maxQty;
   final bool enabled;
 
-  int get _totalQty => cartons * packetsPerCarton + packets;
+  int get totalQty => cartons * packetsPerCarton + packets;
 
-  void _setTotal(int total) {
-    if (total < 0) return;
-    if (maxQty != null && total > maxQty!) return;
-    final c = total ~/ packetsPerCarton;
-    final p = total % packetsPerCarton;
-    onChanged(c, p);
+  @override
+  State<QuantityStepper> createState() => _QuantityStepperState();
+}
+
+class _QuantityStepperState extends State<QuantityStepper> {
+  late TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: '${widget.totalQty}');
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _Row(
-          label: 'Cartons',
-          value: cartons,
-          onDecrement: enabled && cartons > 0
-              ? () => _setTotal(_totalQty - packetsPerCarton)
-              : null,
-          onIncrement: enabled
-              ? () => _setTotal(_totalQty + packetsPerCarton)
-              : null,
-        ),
-        const SizedBox(height: 4),
-        _Row(
-          label: 'Packets',
-          value: packets,
-          onDecrement:
-              enabled && _totalQty > 0 ? () => _setTotal(_totalQty - 1) : null,
-          onIncrement: enabled ? () => _setTotal(_totalQty + 1) : null,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Total: $_totalQty pkt',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    );
+  void didUpdateWidget(QuantityStepper old) {
+    super.didUpdateWidget(old);
+    final newTotal = '${widget.totalQty}';
+    if (_ctrl.text != newTotal && !_hasFocus) {
+      _ctrl.text = newTotal;
+    }
   }
-}
 
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.label,
-    required this.value,
-    this.onDecrement,
-    this.onIncrement,
-  });
+  bool _hasFocus = false;
 
-  final String label;
-  final int value;
-  final VoidCallback? onDecrement;
-  final VoidCallback? onIncrement;
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit(String val) {
+    final qty = int.tryParse(val) ?? 0;
+    if (qty < 0) return;
+    if (widget.maxQty != null && qty > widget.maxQty!) return;
+    widget.onChanged(0, qty);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,59 +64,54 @@ class _Row extends StatelessWidget {
 
     return Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        Text('Qty', style: theme.textTheme.bodySmall),
+        const SizedBox(width: 8),
         SizedBox(
-          width: 60,
-          child: Text(label, style: theme.textTheme.bodySmall),
-        ),
-        _StepButton(
-          icon: Icons.remove,
-          onPressed: onDecrement,
-        ),
-        SizedBox(
-          width: 36,
-          child: Text(
-            '$value',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleSmall,
+          width: 72,
+          height: 40,
+          child: Focus(
+            onFocusChange: (focused) {
+              _hasFocus = focused;
+              if (!focused) _submit(_ctrl.text);
+            },
+            child: TextField(
+              controller: _ctrl,
+              enabled: widget.enabled,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(5),
+              ],
+              decoration: InputDecoration(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                isDense: true,
+                filled: true,
+                fillColor: theme.colorScheme.surfaceContainerLow,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: theme.colorScheme.outlineVariant),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: theme.colorScheme.primary, width: 2),
+                ),
+                hintText: '0',
+              ),
+              onSubmitted: _submit,
+            ),
           ),
         ),
-        _StepButton(
-          icon: Icons.add,
-          onPressed: onIncrement,
-        ),
+        const SizedBox(width: 6),
+        Text('pkt', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
       ],
-    );
-  }
-}
-
-class _StepButton extends StatelessWidget {
-  const _StepButton({required this.icon, this.onPressed});
-
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return SizedBox(
-      width: 36,
-      height: 36,
-      child: IconButton.outlined(
-        iconSize: 18,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        onPressed: onPressed,
-        icon: Icon(icon),
-        style: IconButton.styleFrom(
-          side: BorderSide(
-            color: onPressed != null
-                ? theme.colorScheme.outline
-                : theme.colorScheme.outlineVariant,
-          ),
-        ),
-      ),
     );
   }
 }

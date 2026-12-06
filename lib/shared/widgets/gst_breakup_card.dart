@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/constants/app_labels.dart';
 import '../utils/gst_calculator.dart';
 
 class GstBreakupCard extends StatelessWidget {
@@ -17,32 +18,24 @@ class GstBreakupCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Price Breakup',
+              AppLabels.orderTotal,
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 12),
             _Line(
-              label: 'Taxable Value',
-              value: GstCalculator.formatCurrency(totals.taxable),
-            ),
-            _Line(
-              label: 'CGST',
-              value: GstCalculator.formatCurrency(totals.cgst),
-            ),
-            _Line(
-              label: 'SGST',
-              value: GstCalculator.formatCurrency(totals.sgst),
+              label: AppLabels.subtotal,
+              value: GstCalculator.formatCurrency(totals.subtotal),
             ),
             if (totals.roundOff != 0)
               _Line(
-                label: 'Round Off',
+                label: AppLabels.roundOff,
                 value: GstCalculator.formatCurrency(totals.roundOff),
               ),
             const Divider(height: 20),
             _Line(
-              label: 'Grand Total',
+              label: AppLabels.grandTotal,
               value: GstCalculator.formatCurrencyWhole(totals.grandTotal),
               bold: true,
             ),

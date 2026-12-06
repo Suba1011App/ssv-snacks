@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 class BusinessSettings {
   final String legalName;
-  final String gstin;
   final String address;
   final String state;
   final String invoicePrefix;
@@ -11,7 +10,6 @@ class BusinessSettings {
 
   const BusinessSettings({
     required this.legalName,
-    required this.gstin,
     required this.address,
     required this.state,
     this.invoicePrefix = 'SW',
@@ -23,7 +21,6 @@ class BusinessSettings {
 
   BusinessSettings copyWith({
     String? legalName,
-    String? gstin,
     String? address,
     String? state,
     String? invoicePrefix,
@@ -32,7 +29,6 @@ class BusinessSettings {
   }) {
     return BusinessSettings(
       legalName: legalName ?? this.legalName,
-      gstin: gstin ?? this.gstin,
       address: address ?? this.address,
       state: state ?? this.state,
       invoicePrefix: invoicePrefix ?? this.invoicePrefix,
@@ -44,7 +40,6 @@ class BusinessSettings {
   factory BusinessSettings.fromJson(Map<String, dynamic> json) {
     return BusinessSettings(
       legalName: json['legalName'] as String? ?? '',
-      gstin: json['gstin'] as String? ?? '',
       address: json['address'] as String? ?? '',
       state: json['state'] as String? ?? '',
       invoicePrefix: json['invoicePrefix'] as String? ?? 'SW',
@@ -56,7 +51,6 @@ class BusinessSettings {
   Map<String, dynamic> toJson() {
     return {
       'legalName': legalName,
-      'gstin': gstin,
       'address': address,
       'state': state,
       'invoicePrefix': invoicePrefix,

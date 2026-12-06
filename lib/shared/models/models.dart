@@ -9,3 +9,4 @@ export 'stock_model.dart';
 export 'stock_movement_model.dart';
 export 'price_history_model.dart';
 export 'business_settings_model.dart';
+export 'user_group_model.dart';

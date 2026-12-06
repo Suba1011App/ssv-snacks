@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/constants/app_constants.dart';
+import '../../core/constants/app_labels.dart';
 import '../../core/theme/app_theme.dart';
 
 class StatusBadge extends StatelessWidget {
@@ -11,7 +11,7 @@ class StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = AppTheme.statusColor(status);
     final label =
-        AppConstants.orderStatusLabels[status] ?? status.toUpperCase();
+        AppLabels.orderStatusLabels[status] ?? status.toUpperCase();
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -24,7 +24,7 @@ class StatusBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            AppConstants.orderStatusIcons[status] ?? Icons.circle,
+            _statusIcon(status),
             size: 14,
             color: color,
           ),
@@ -41,4 +41,14 @@ class StatusBadge extends StatelessWidget {
       ),
     );
   }
+
+  static IconData _statusIcon(String status) => switch (status) {
+    'placed' => Icons.receipt_long,
+    'confirmed' => Icons.check_circle_outline,
+    'packed' => Icons.inventory_2,
+    'dispatched' => Icons.local_shipping,
+    'delivered' => Icons.done_all,
+    'cancelled' => Icons.cancel,
+    _ => Icons.circle,
+  };
 }

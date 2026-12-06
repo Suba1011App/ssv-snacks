@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 abstract final class AppConstants {
   static const String appName = 'Snacks Wholesale';
   static const String defaultState = 'Tamil Nadu';
-  static const double gstSplitRatio = 0.5;
 
   static const Map<String, String> orderStatusLabels = {
     'placed': 'Placed',

@@ -2,50 +2,50 @@ import 'package:intl/intl.dart';
 
 class GstLineResult {
   const GstLineResult({
-    required this.taxable,
-    required this.cgst,
-    required this.sgst,
-    required this.igst,
+    required this.subtotal,
     required this.lineTotal,
   });
 
-  final double taxable;
-  final double cgst;
-  final double sgst;
-  final double igst;
+  final double subtotal;
   final double lineTotal;
 
+  // Compatibility aliases — all tax fields return 0
+  double get taxable => subtotal;
+  double get cgst => 0;
+  double get sgst => 0;
+  double get igst => 0;
+
   Map<String, dynamic> toJson() => {
-        'taxable': taxable,
-        'cgst': cgst,
-        'sgst': sgst,
-        'igst': igst,
+        'taxable': subtotal,
+        'cgst': 0,
+        'sgst': 0,
+        'igst': 0,
         'lineTotal': lineTotal,
       };
 }
 
 class OrderTotalsResult {
   const OrderTotalsResult({
-    required this.taxable,
-    required this.cgst,
-    required this.sgst,
-    required this.igst,
+    required this.subtotal,
     required this.roundOff,
     required this.grandTotal,
   });
 
-  final double taxable;
-  final double cgst;
-  final double sgst;
-  final double igst;
+  final double subtotal;
   final double roundOff;
   final int grandTotal;
 
+  // Compatibility aliases
+  double get taxable => subtotal;
+  double get cgst => 0;
+  double get sgst => 0;
+  double get igst => 0;
+
   Map<String, dynamic> toJson() => {
-        'taxable': taxable,
-        'cgst': cgst,
-        'sgst': sgst,
-        'igst': igst,
+        'taxable': subtotal,
+        'cgst': 0,
+        'sgst': 0,
+        'igst': 0,
         'roundOff': roundOff,
         'grandTotal': grandTotal,
       };
@@ -59,53 +59,26 @@ abstract final class GstCalculator {
   static GstLineResult calculateLineItem({
     required int qty,
     required double unitPrice,
-    required double gstRate,
+    double? gstRate, // accepted but ignored
   }) {
-    final taxable = _roundToPaisa(qty * unitPrice);
-    final halfRate = gstRate / 2;
-    final cgst = _roundToPaisa(taxable * halfRate / 100);
-    final sgst = _roundToPaisa(taxable * halfRate / 100);
-    const igst = 0.0;
-    final lineTotal = _roundToPaisa(taxable + cgst + sgst + igst);
-
-    return GstLineResult(
-      taxable: taxable,
-      cgst: cgst,
-      sgst: sgst,
-      igst: igst,
-      lineTotal: lineTotal,
-    );
+    final subtotal = _roundToPaisa(qty * unitPrice);
+    return GstLineResult(subtotal: subtotal, lineTotal: subtotal);
   }
 
   static OrderTotalsResult calculateOrderTotals(
     List<GstLineResult> lines,
   ) {
-    var taxable = 0.0;
-    var cgst = 0.0;
-    var sgst = 0.0;
-    var igst = 0.0;
-
+    var subtotal = 0.0;
     for (final line in lines) {
-      taxable += line.taxable;
-      cgst += line.cgst;
-      sgst += line.sgst;
-      igst += line.igst;
+      subtotal += line.subtotal;
     }
+    subtotal = _roundToPaisa(subtotal);
 
-    taxable = _roundToPaisa(taxable);
-    cgst = _roundToPaisa(cgst);
-    sgst = _roundToPaisa(sgst);
-    igst = _roundToPaisa(igst);
-
-    final rawTotal = taxable + cgst + sgst + igst;
-    final grandTotal = rawTotal.round();
-    final roundOff = _roundToPaisa(grandTotal - rawTotal);
+    final grandTotal = subtotal.round();
+    final roundOff = _roundToPaisa(grandTotal - subtotal);
 
     return OrderTotalsResult(
-      taxable: taxable,
-      cgst: cgst,
-      sgst: sgst,
-      igst: igst,
+      subtotal: subtotal,
       roundOff: roundOff,
       grandTotal: grandTotal,
     );

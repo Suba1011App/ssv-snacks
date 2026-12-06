@@ -1,0 +1,9 @@
+5. Implementation Priority
+Priority	Enhancement	Status
+1	Enable copy-and-paste functionality throughout the application	Required
+2	Implement Export to Excel for all relevant tables	Required
+3	Create Catalog Items for User, Order, Product, Category and Retailer	Required
+4	Implement REQ, RITM and SCTASK request management	Required
+5	Implement Owner/Manager approval workflow	Required
+6	Automate record creation after approval and fulfilment	Required
+7	Review breadcrumb navigation	Already working; no changes required
