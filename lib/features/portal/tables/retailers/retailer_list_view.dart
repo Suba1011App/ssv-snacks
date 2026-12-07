@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/demo/demo_data.dart';
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/retailer_model.dart';
 import '../../../../shared/utils/csv_export.dart';
 import '../../../../shared/widgets/snow_list_header.dart';
 
-class RetailerListView extends StatefulWidget {
+class RetailerListView extends ConsumerStatefulWidget {
   const RetailerListView({super.key});
 
   @override
-  State<RetailerListView> createState() => _RetailerListViewState();
+  ConsumerState<RetailerListView> createState() => _RetailerListViewState();
 }
 
-class _RetailerListViewState extends State<RetailerListView> {
+class _RetailerListViewState extends ConsumerState<RetailerListView> {
   String _search = '';
   int _sortColumnIndex = 0;
   bool _sortAscending = true;
@@ -20,7 +21,7 @@ class _RetailerListViewState extends State<RetailerListView> {
   int _rowsPerPage = 20;
 
   String _repName(String repId) {
-    return DemoData.reps
+    return ref.read(demoRepsProvider)
             .where((r) => r.id == repId)
             .firstOrNull
             ?.name ??
@@ -28,7 +29,7 @@ class _RetailerListViewState extends State<RetailerListView> {
   }
 
   List<Retailer> get _filtered {
-    var list = DemoData.retailers;
+    var list = ref.read(demoRetailersProvider);
     if (_search.isNotEmpty) {
       final q = _search.toLowerCase();
       list = list.where((r) {
@@ -78,7 +79,7 @@ class _RetailerListViewState extends State<RetailerListView> {
       children: [
         SnowListHeader(
           title: 'Retailers',
-          recordCount: DemoData.retailers.length,
+          recordCount: ref.watch(demoRetailersProvider).length,
           filteredCount: filtered.length,
           searchHint: 'Search by shop, owner, area...',
           searchText: _search,

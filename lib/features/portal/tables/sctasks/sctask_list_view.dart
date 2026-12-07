@@ -17,7 +17,7 @@ class SctaskListView extends ConsumerStatefulWidget {
 
 class _SctaskListViewState extends ConsumerState<SctaskListView> {
   String _search = '';
-  int _sortColumnIndex = 5;
+  int _sortColumnIndex = 6;
   bool _sortAscending = false;
 
   static final _dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
@@ -57,7 +57,8 @@ class _SctaskListViewState extends ConsumerState<SctaskListView> {
         case 2: cmp = a.shortDescription.compareTo(b.shortDescription);
         case 3: cmp = a.state.index.compareTo(b.state.index);
         case 4: cmp = _groupName(a.assignmentGroup).compareTo(_groupName(b.assignmentGroup));
-        case 5: cmp = a.openedAt.compareTo(b.openedAt);
+        case 5: cmp = _userName(a.assignedTo).compareTo(_userName(b.assignedTo));
+        case 6: cmp = a.openedAt.compareTo(b.openedAt);
         default: cmp = 0;
       }
       return _sortAscending ? cmp : -cmp;
@@ -103,6 +104,7 @@ class _SctaskListViewState extends ConsumerState<SctaskListView> {
                       DataColumn(label: const Text('Description'), onSort: _onSort),
                       DataColumn(label: const Text('State'), onSort: _onSort),
                       DataColumn(label: const Text('Assignment Group'), onSort: _onSort),
+                      DataColumn(label: const Text('Assigned To'), onSort: _onSort),
                       DataColumn(label: const Text('Opened'), onSort: _onSort),
                     ],
                     rows: filtered.map((task) => DataRow(
@@ -116,6 +118,7 @@ class _SctaskListViewState extends ConsumerState<SctaskListView> {
                         DataCell(ConstrainedBox(constraints: const BoxConstraints(maxWidth: 300), child: Text(task.shortDescription, overflow: TextOverflow.ellipsis))),
                         DataCell(_taskStateBadge(task.state)),
                         DataCell(Text(_groupName(task.assignmentGroup))),
+                        DataCell(_AssignedToDropdown(task: task, ref: ref)),
                         DataCell(Text(_dateFmt.format(task.openedAt), style: theme.textTheme.bodySmall)),
                       ],
                     )).toList(),
@@ -143,6 +146,57 @@ class _SctaskListViewState extends ConsumerState<SctaskListView> {
         _userName(t.assignedTo),
         _dateFmt.format(t.openedAt),
       ]).toList(),
+    );
+  }
+}
+
+class _AssignedToDropdown extends StatelessWidget {
+  final SCTask task;
+  final WidgetRef ref;
+  const _AssignedToDropdown({required this.task, required this.ref});
+
+  @override
+  Widget build(BuildContext context) {
+    final allUsers = DemoData.allUsers;
+    final reps = allUsers.where((u) => u.role.name == 'rep' || u.role.name == 'owner').toList();
+    final currentName = task.assignedTo != null
+        ? allUsers.where((u) => u.uid == task.assignedTo).firstOrNull?.name ?? 'Unassigned'
+        : 'Unassigned';
+
+    return GestureDetector(
+      onTap: () {
+        showDialog(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: Text('Assign ${task.number} to'),
+            children: [
+              SimpleDialogOption(
+                onPressed: () {
+                  ref.read(demoSctasksProvider.notifier).update(task.id, assignedTo: '');
+                  Navigator.pop(ctx);
+                },
+                child: const Text('Unassigned'),
+              ),
+              for (final user in reps)
+                SimpleDialogOption(
+                  onPressed: () {
+                    ref.read(demoSctasksProvider.notifier).update(task.id, assignedTo: user.uid);
+                    Navigator.pop(ctx);
+                  },
+                  child: Text('${user.name} (${user.role.name})'),
+                ),
+            ],
+          ),
+        );
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(currentName),
+          const SizedBox(width: 4),
+          Icon(Icons.edit, size: 14, color: Theme.of(context).colorScheme.primary),
+        ],
+      ),
     );
   }
 }

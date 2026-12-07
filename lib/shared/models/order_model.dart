@@ -146,8 +146,8 @@ class OrderItem {
   });
 
   String get qtyDisplay {
-    if (cartons > 0 && packets > 0) return '$cartons ctn + $packets pkt ($qty)';
-    if (cartons > 0) return '$cartons ctn ($qty)';
+    if (cartons > 0 && packets > 0) return '$cartons box + $packets pkt ($qty)';
+    if (cartons > 0) return '$cartons box ($qty)';
     return '$packets pkt';
   }
 
@@ -216,6 +216,8 @@ class Order {
   final OrderTotals totals;
   final String? cancelReason;
   final String? invoiceId;
+  final String? assignedRepId;
+  final String? assignedRepName;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -231,6 +233,8 @@ class Order {
     required this.totals,
     this.cancelReason,
     this.invoiceId,
+    this.assignedRepId,
+    this.assignedRepName,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -249,6 +253,8 @@ class Order {
     OrderTotals? totals,
     String? cancelReason,
     String? invoiceId,
+    String? assignedRepId,
+    String? assignedRepName,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -264,6 +270,8 @@ class Order {
       totals: totals ?? this.totals,
       cancelReason: cancelReason ?? this.cancelReason,
       invoiceId: invoiceId ?? this.invoiceId,
+      assignedRepId: assignedRepId ?? this.assignedRepId,
+      assignedRepName: assignedRepName ?? this.assignedRepName,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -289,6 +297,8 @@ class Order {
       totals: OrderTotals.fromJson(json['totals'] as Map<String, dynamic>),
       cancelReason: json['cancelReason'] as String?,
       invoiceId: json['invoiceId'] as String?,
+      assignedRepId: json['assignedRepId'] as String?,
+      assignedRepName: json['assignedRepName'] as String?,
       createdAt: _parseDateTime(json['createdAt']),
       updatedAt: _parseDateTime(json['updatedAt']),
     );
@@ -307,6 +317,8 @@ class Order {
       'totals': totals.toJson(),
       if (cancelReason != null) 'cancelReason': cancelReason,
       if (invoiceId != null) 'invoiceId': invoiceId,
+      if (assignedRepId != null) 'assignedRepId': assignedRepId,
+      if (assignedRepName != null) 'assignedRepName': assignedRepName,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };

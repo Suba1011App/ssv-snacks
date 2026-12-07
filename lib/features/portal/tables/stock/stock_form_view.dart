@@ -1,23 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/demo/demo_data.dart';
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/stock_model.dart';
 import '../../../../shared/models/stock_movement_model.dart';
 import '../../../../shared/widgets/snow_form_view.dart';
 import '../../../../shared/widgets/snow_related_list.dart';
 import '../../../../shared/widgets/snow_table_view.dart';
 
-class StockFormView extends StatelessWidget {
+class StockFormView extends ConsumerWidget {
   final String stockKey;
   const StockFormView({super.key, required this.stockKey});
 
   static final _dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final stock = DemoData.stock.where((s) => s.stockKey == stockKey).firstOrNull;
+    final stock = ref.watch(demoStockProvider).where((s) => s.stockKey == stockKey).firstOrNull;
 
     if (stock == null) {
       return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -62,7 +64,7 @@ class StockFormView extends StatelessWidget {
             SnowColumn(label: 'Qty', numeric: true, cellBuilder: (m) => Text('${m.qty}')),
             SnowColumn(label: 'Reason', cellBuilder: (m) => Text(m.reason)),
             SnowColumn(label: 'By', cellBuilder: (m) {
-              final user = DemoData.allUsers.where((u) => u.uid == m.byUid).firstOrNull;
+              final user = ref.watch(demoAllUsersProvider).where((u) => u.uid == m.byUid).firstOrNull;
               return Text(user?.name ?? m.byUid);
             }),
             SnowColumn(label: 'Date', cellBuilder: (m) => Text(_dateFmt.format(m.at))),

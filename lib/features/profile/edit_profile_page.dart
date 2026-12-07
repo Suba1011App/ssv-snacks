@@ -186,7 +186,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
     );
 
     if (user.role == UserRole.retailer && _retailer != null) {
-      ref.read(demoRetailersProvider.notifier).update(
+      ref.read(demoRetailersStateProvider.notifier).update(
         _retailer!.id,
         shopName: _shopNameCtrl.text.trim(),
         ownerName: _nameCtrl.text.trim(),

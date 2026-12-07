@@ -98,6 +98,7 @@ class _NotificationTile extends ConsumerWidget {
     NotificationType.registrationRequest => Icons.person_add_outlined,
     NotificationType.registrationApproved => Icons.check_circle_outlined,
     NotificationType.registrationRejected => Icons.cancel_outlined,
+    NotificationType.newOrder => Icons.receipt_long_outlined,
     NotificationType.welcome => Icons.celebration_outlined,
     NotificationType.general => Icons.notifications_outlined,
   };
@@ -108,6 +109,7 @@ class _NotificationTile extends ConsumerWidget {
     NotificationType.registrationRequest => Colors.purple,
     NotificationType.registrationApproved => Colors.green,
     NotificationType.registrationRejected => Colors.red,
+    NotificationType.newOrder => Colors.indigo,
     NotificationType.welcome => Colors.teal,
     NotificationType.general => Colors.grey,
   };

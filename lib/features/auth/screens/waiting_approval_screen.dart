@@ -50,7 +50,6 @@ class WaitingApprovalScreen extends ConsumerWidget {
                 OutlinedButton.icon(
                   onPressed: () {
                     ref.invalidate(currentUserProvider);
-                    ref.invalidate(retailerStatusProvider);
                   },
                   icon: const Icon(Icons.refresh),
                   label: const Text('Check Status'),
@@ -61,7 +60,7 @@ class WaitingApprovalScreen extends ConsumerWidget {
                 const SizedBox(height: 16),
                 TextButton(
                   onPressed: () {
-                    ref.read(authNotifierProvider.notifier).signOut();
+                    ref.read(authServiceProvider).signOut();
                   },
                   child: const Text('Sign Out'),
                 ),

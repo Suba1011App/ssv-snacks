@@ -126,7 +126,7 @@ abstract final class GstCalculator {
       packetsPerCarton: packetsPerCarton,
     );
     final parts = <String>[];
-    if (cartons > 0) parts.add('$cartons ctn');
+    if (cartons > 0) parts.add('$cartons box');
     if (packets > 0) parts.add('$packets pkt');
     if (parts.isEmpty) return '0 pkt';
     return '${parts.join(' + ')} ($total)';

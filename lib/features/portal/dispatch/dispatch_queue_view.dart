@@ -1,36 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../core/demo/demo_data.dart';
+import '../../../app.dart' show firestoreServiceProvider;
+import '../../../core/demo/demo_providers.dart';
 import '../../../shared/models/order_model.dart';
 import '../../../shared/utils/gst_calculator.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/snow_list_header.dart';
 
-class DispatchQueueView extends StatefulWidget {
+class DispatchQueueView extends ConsumerStatefulWidget {
   const DispatchQueueView({super.key});
 
   @override
-  State<DispatchQueueView> createState() => _DispatchQueueViewState();
+  ConsumerState<DispatchQueueView> createState() => _DispatchQueueViewState();
 }
 
-class _DispatchQueueViewState extends State<DispatchQueueView> {
+class _DispatchQueueViewState extends ConsumerState<DispatchQueueView> {
   String _search = '';
   int _sortColumnIndex = 0;
   bool _sortAscending = true;
 
   static final _dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
 
-  List<Order> get _dispatchOrders {
-    return DemoData.orders
+  List<Order> _dispatchOrders(List<Order> allOrders) {
+    return allOrders
         .where((o) =>
             o.status == OrderStatus.confirmed ||
             o.status == OrderStatus.packed)
         .toList();
   }
 
-  List<Order> get _filtered {
-    var list = _dispatchOrders;
+  List<Order> _filter(List<Order> orders) {
+    var list = orders;
     if (_search.isNotEmpty) {
       final q = _search.toLowerCase();
       list = list.where((o) {
@@ -71,13 +73,16 @@ class _DispatchQueueViewState extends State<DispatchQueueView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final filtered = _filtered;
+    final allOrders = ref.watch(demoOrdersProvider);
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    final dispatch = _dispatchOrders(allOrders);
+    final filtered = _filter(dispatch);
 
     return Column(
       children: [
         SnowListHeader(
           title: 'Dispatch Queue',
-          recordCount: _dispatchOrders.length,
+          recordCount: dispatch.length,
           filteredCount: filtered.length,
           searchHint: 'Search by order no, retailer...',
           searchText: _search,
@@ -130,6 +135,7 @@ class _DispatchQueueViewState extends State<DispatchQueueView> {
                         const DataColumn(label: Text('Action')),
                       ],
                       rows: filtered.map((order) {
+                        final nextStatus = order.status.nextStatus;
                         final actionLabel =
                             order.status == OrderStatus.confirmed
                                 ? 'Pack'
@@ -166,13 +172,21 @@ class _DispatchQueueViewState extends State<DispatchQueueView> {
                             )),
                             DataCell(
                               FilledButton.tonalIcon(
-                                onPressed: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                          'Demo: Would $actionLabel order ${order.orderNo}'),
-                                    ),
-                                  );
+                                onPressed: () async {
+                                  if (isFirebase && nextStatus != null) {
+                                    final svc = ref.read(firestoreServiceProvider);
+                                    final user = ref.read(demoCurrentUserProvider);
+                                    await svc.updateOrderStatus(
+                                      orderId: order.id,
+                                      newStatus: nextStatus,
+                                      byUid: user.uid,
+                                    );
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text('${order.orderNo} → ${nextStatus.label}')),
+                                      );
+                                    }
+                                  }
                                 },
                                 icon: Icon(actionIcon, size: 16),
                                 label: Text(actionLabel),

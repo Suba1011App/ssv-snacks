@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/demo/demo_data.dart';
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/stock_model.dart';
 import '../../../../shared/utils/csv_export.dart';
 import '../../../../shared/widgets/snow_list_header.dart';
 
-class StockListView extends StatefulWidget {
+class StockListView extends ConsumerStatefulWidget {
   const StockListView({super.key});
 
   @override
-  State<StockListView> createState() => _StockListViewState();
+  ConsumerState<StockListView> createState() => _StockListViewState();
 }
 
-class _StockListViewState extends State<StockListView> {
+class _StockListViewState extends ConsumerState<StockListView> {
   String _search = '';
   int _sortColumnIndex = 0;
   bool _sortAscending = true;
@@ -20,7 +21,7 @@ class _StockListViewState extends State<StockListView> {
   int _rowsPerPage = 20;
 
   List<Stock> get _filtered {
-    var list = DemoData.stock;
+    var list = ref.read(demoStockProvider);
     if (_search.isNotEmpty) {
       final q = _search.toLowerCase();
       list = list.where((s) => s.stockKey.toLowerCase().contains(q)).toList();
@@ -57,7 +58,7 @@ class _StockListViewState extends State<StockListView> {
       children: [
         SnowListHeader(
           title: 'Stock Levels',
-          recordCount: DemoData.stock.length,
+          recordCount: ref.watch(demoStockProvider).length,
           filteredCount: filtered.length,
           searchHint: 'Search by stock key...',
           searchText: _search,

@@ -1,21 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/demo/demo_data.dart';
+import '../../../../app.dart' show firestoreServiceProvider;
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/order_model.dart';
 import '../../../../shared/utils/csv_export.dart';
 import '../../../../shared/utils/gst_calculator.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../../../../shared/widgets/snow_list_header.dart';
 
-class OrderListView extends StatefulWidget {
+class OrderListView extends ConsumerStatefulWidget {
   const OrderListView({super.key});
 
   @override
-  State<OrderListView> createState() => _OrderListViewState();
+  ConsumerState<OrderListView> createState() => _OrderListViewState();
 }
 
-class _OrderListViewState extends State<OrderListView> {
+class _OrderListViewState extends ConsumerState<OrderListView> {
   String _search = '';
   int _sortColumnIndex = 0;
   bool _sortAscending = false;
@@ -24,8 +26,8 @@ class _OrderListViewState extends State<OrderListView> {
 
   static final _dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
 
-  List<Order> get _filtered {
-    var list = DemoData.orders;
+  List<Order> _filter(List<Order> orders) {
+    var list = orders;
     if (_search.isNotEmpty) {
       final q = _search.toLowerCase();
       list = list.where((o) {
@@ -33,7 +35,8 @@ class _OrderListViewState extends State<OrderListView> {
             (o.retailerSnapshot['shopName'] as String? ?? '')
                 .toLowerCase()
                 .contains(q) ||
-            o.status.label.toLowerCase().contains(q);
+            o.status.label.toLowerCase().contains(q) ||
+            (o.assignedRepName ?? '').toLowerCase().contains(q);
       }).toList();
     }
     list = List.of(list)..sort(_comparator);
@@ -52,10 +55,12 @@ class _OrderListViewState extends State<OrderListView> {
         case 2:
           cmp = a.status.index.compareTo(b.status.index);
         case 3:
-          cmp = a.items.length.compareTo(b.items.length);
+          cmp = (a.assignedRepName ?? '').compareTo(b.assignedRepName ?? '');
         case 4:
-          cmp = a.totals.grandTotal.compareTo(b.totals.grandTotal);
+          cmp = a.items.length.compareTo(b.items.length);
         case 5:
+          cmp = a.totals.grandTotal.compareTo(b.totals.grandTotal);
+        case 6:
           cmp = a.createdAt.compareTo(b.createdAt);
         default:
           cmp = 0;
@@ -67,7 +72,10 @@ class _OrderListViewState extends State<OrderListView> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final filtered = _filtered;
+    final allOrders = ref.watch(demoOrdersProvider);
+    final reps = ref.watch(demoRepsProvider);
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    final filtered = _filter(allOrders);
     final totalPages = (filtered.length / _rowsPerPage).ceil();
     final pageItems = filtered
         .skip(_page * _rowsPerPage)
@@ -80,9 +88,9 @@ class _OrderListViewState extends State<OrderListView> {
       children: [
         SnowListHeader(
           title: 'All Orders',
-          recordCount: DemoData.orders.length,
+          recordCount: allOrders.length,
           filteredCount: filtered.length,
-          searchHint: 'Search by order no, retailer, status...',
+          searchHint: 'Search by order no, retailer, status, rep...',
           searchText: _search,
           onSearchChanged: (v) => setState(() {
             _search = v;
@@ -92,7 +100,7 @@ class _OrderListViewState extends State<OrderListView> {
             _search = '';
             _page = 0;
           }),
-          onExportPressed: () => _exportCsv(_filtered),
+          onExportPressed: () => _exportCsv(filtered),
         ),
         Expanded(
           child: filtered.isEmpty
@@ -135,6 +143,10 @@ class _OrderListViewState extends State<OrderListView> {
                           onSort: _onSort,
                         ),
                         DataColumn(
+                          label: const Text('Assigned To'),
+                          onSort: _onSort,
+                        ),
+                        DataColumn(
                           label: const Text('Items'),
                           numeric: true,
                           onSort: _onSort,
@@ -169,6 +181,13 @@ class _OrderListViewState extends State<OrderListView> {
                             )),
                             DataCell(
                                 StatusBadge(status: order.status.name)),
+                            DataCell(
+                              _AssignedRepCell(
+                                order: order,
+                                reps: reps,
+                                isFirebase: isFirebase,
+                              ),
+                            ),
                             DataCell(Text('${order.items.length}')),
                             DataCell(Text(
                               GstCalculator.formatCurrency(
@@ -185,7 +204,6 @@ class _OrderListViewState extends State<OrderListView> {
                   ),
                 ),
         ),
-        // Pagination bar
         if (filtered.isNotEmpty)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -277,15 +295,104 @@ class _OrderListViewState extends State<OrderListView> {
   void _exportCsv(List<Order> orders) {
     CsvExport.download(
       fileName: 'orders.csv',
-      headers: ['Order No', 'Retailer', 'Status', 'Items', 'Total', 'Created'],
+      headers: ['Order No', 'Retailer', 'Status', 'Assigned To', 'Items', 'Total', 'Created'],
       rows: orders.map((o) => [
         o.orderNo,
         o.retailerSnapshot['shopName'] as String? ?? '',
         o.status.label,
+        o.assignedRepName ?? '',
         '${o.items.length}',
         o.totals.grandTotal.toStringAsFixed(2),
         _dateFmt.format(o.createdAt),
       ]).toList(),
+    );
+  }
+}
+
+class _AssignedRepCell extends ConsumerWidget {
+  final Order order;
+  final List<dynamic> reps;
+  final bool isFirebase;
+
+  const _AssignedRepCell({
+    required this.order,
+    required this.reps,
+    required this.isFirebase,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (order.assignedRepName != null && order.assignedRepName!.isNotEmpty) {
+      return InkWell(
+        onTap: isFirebase ? () => _showAssignDialog(context, ref) : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.person, size: 14, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 4),
+            Text(order.assignedRepName!),
+          ],
+        ),
+      );
+    }
+
+    return InkWell(
+      onTap: isFirebase ? () => _showAssignDialog(context, ref) : null,
+      child: Text(
+        'Assign',
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.primary,
+          decoration: TextDecoration.underline,
+        ),
+      ),
+    );
+  }
+
+  void _showAssignDialog(BuildContext context, WidgetRef ref) {
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: Text('Assign ${order.orderNo}'),
+          content: SizedBox(
+            width: 300,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final rep in reps)
+                  ListTile(
+                    leading: const CircleAvatar(child: Icon(Icons.person, size: 20)),
+                    title: Text((rep as dynamic).name as String),
+                    selected: order.assignedRepId == (rep as dynamic).uid,
+                    onTap: () async {
+                      final svc = ref.read(firestoreServiceProvider);
+                      await svc.assignOrder(
+                        orderId: order.id,
+                        orderNo: order.orderNo,
+                        repId: (rep as dynamic).uid as String,
+                        repName: (rep as dynamic).name as String,
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Assigned to ${(rep as dynamic).name}')),
+                        );
+                      }
+                    },
+                  ),
+                if (reps.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('No sales reps found. Add reps first.'),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ],
+        );
+      },
     );
   }
 }

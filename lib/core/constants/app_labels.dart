@@ -9,9 +9,9 @@
 
 abstract final class AppLabels {
   // ── App Identity ──
-  static const appName = 'Snacks Wholesale';
+  static const appName = 'SSV Snacks';
   static const appTagline = 'Wholesale Ordering Platform';
-  static const businessName = 'Sri Balaji Snacks';
+  static const businessName = 'SSV Snacks';
 
   // ── Role Names ──
   static const roleOwner = 'Owner';
@@ -165,7 +165,7 @@ abstract final class AppLabels {
   // ── Currency ──
   static const currencySymbol = '₹';
   static const pricePerPacket = '/pkt';
-  static const pricePerCarton = '/ctn';
+  static const pricePerCarton = '/box';
 
   // ── Misc ──
   static const allCategories = 'All';

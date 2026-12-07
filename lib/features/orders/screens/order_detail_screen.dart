@@ -121,7 +121,7 @@ class _Body extends StatelessWidget {
                                 style: theme.textTheme.bodyMedium
                                     ?.copyWith(fontWeight: FontWeight.w500)),
                             Text(
-                              '${m['cartons'] ?? 0} ctn + ${m['packets'] ?? 0} pkt '
+                              '${m['cartons'] ?? 0} box + ${m['packets'] ?? 0} pkt '
                               '(${m['qty'] ?? 0} pkt) × ₹${(m['unitPrice'] ?? 0).toStringAsFixed(2)}',
                               style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant),

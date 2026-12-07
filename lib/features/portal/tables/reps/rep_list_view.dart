@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/demo/demo_data.dart';
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/rep_model.dart';
 import '../../../../shared/utils/csv_export.dart';
 import '../../../../shared/widgets/snow_list_header.dart';
 
-class RepListView extends StatefulWidget {
+class RepListView extends ConsumerStatefulWidget {
   const RepListView({super.key});
 
   @override
-  State<RepListView> createState() => _RepListViewState();
+  ConsumerState<RepListView> createState() => _RepListViewState();
 }
 
-class _RepListViewState extends State<RepListView> {
+class _RepListViewState extends ConsumerState<RepListView> {
   String _search = '';
   int _sortColumnIndex = 0;
   bool _sortAscending = true;
@@ -21,11 +22,11 @@ class _RepListViewState extends State<RepListView> {
   static final _dateFmt = DateFormat('dd MMM yyyy');
 
   int _retailerCount(String repId) {
-    return DemoData.retailers.where((r) => r.repId == repId).length;
+    return ref.read(demoRetailersProvider).where((r) => r.repId == repId).length;
   }
 
   List<Rep> get _filtered {
-    var list = DemoData.reps;
+    var list = ref.read(demoRepsProvider);
     if (_search.isNotEmpty) {
       final q = _search.toLowerCase();
       list = list.where((r) {
@@ -67,7 +68,7 @@ class _RepListViewState extends State<RepListView> {
       children: [
         SnowListHeader(
           title: 'Sales Reps',
-          recordCount: DemoData.reps.length,
+          recordCount: ref.watch(demoRepsProvider).length,
           filteredCount: filtered.length,
           searchHint: 'Search by name, phone...',
           searchText: _search,

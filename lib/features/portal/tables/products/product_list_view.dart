@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/demo/demo_data.dart';
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/product_model.dart';
 import '../../../../shared/utils/csv_export.dart';
 import '../../../../shared/widgets/snow_list_header.dart';
 
-class ProductListView extends StatefulWidget {
+class ProductListView extends ConsumerStatefulWidget {
   const ProductListView({super.key});
 
   @override
-  State<ProductListView> createState() => _ProductListViewState();
+  ConsumerState<ProductListView> createState() => _ProductListViewState();
 }
 
-class _ProductListViewState extends State<ProductListView> {
+class _ProductListViewState extends ConsumerState<ProductListView> {
   String _search = '';
   int _sortColumnIndex = 0;
   bool _sortAscending = true;
@@ -20,7 +21,7 @@ class _ProductListViewState extends State<ProductListView> {
   int _rowsPerPage = 20;
 
   String _categoryName(String categoryId) {
-    return DemoData.categories
+    return ref.read(demoCategoriesProvider)
             .where((c) => c.id == categoryId)
             .firstOrNull
             ?.name ??
@@ -28,7 +29,7 @@ class _ProductListViewState extends State<ProductListView> {
   }
 
   List<Product> get _filtered {
-    var list = DemoData.products;
+    var list = ref.read(demoProductsProvider);
     if (_search.isNotEmpty) {
       final q = _search.toLowerCase();
       list = list.where((p) {
@@ -76,7 +77,7 @@ class _ProductListViewState extends State<ProductListView> {
       children: [
         SnowListHeader(
           title: 'Products',
-          recordCount: DemoData.products.length,
+          recordCount: ref.watch(demoProductsProvider).length,
           filteredCount: filtered.length,
           searchHint: 'Search by name, category...',
           searchText: _search,

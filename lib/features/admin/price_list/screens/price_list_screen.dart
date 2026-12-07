@@ -35,10 +35,10 @@ class PriceListScreen extends StatelessWidget {
               columns: const [
                 DataColumn(label: Text('Product')),
                 DataColumn(label: Text('Pack')),
-                DataColumn(label: Text('Pkt/Ctn')),
+                DataColumn(label: Text('Pkt/Box')),
                 DataColumn(label: Text('MRP'), numeric: true),
                 DataColumn(label: Text('Price/Pkt'), numeric: true),
-                DataColumn(label: Text('Ctn Price'), numeric: true),
+                DataColumn(label: Text('Box Price'), numeric: true),
               ],
               rows: [
                 for (final doc in docs)

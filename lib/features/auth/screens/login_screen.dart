@@ -1,84 +1,81 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../providers/auth_providers.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final VoidCallback? onSignedIn;
+  final VoidCallback? onRegister;
+
+  const LoginScreen({super.key, this.onSignedIn, this.onRegister});
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _phoneController = TextEditingController();
-  final _otpController = TextEditingController();
-  final _phoneFocus = FocusNode();
-  final _otpFocus = FocusNode();
-  bool _otpSent = false;
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _loading = false;
+  bool _obscurePassword = true;
+  String? _error;
 
   @override
   void dispose() {
-    _phoneController.dispose();
-    _otpController.dispose();
-    _phoneFocus.dispose();
-    _otpFocus.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
-  String get _fullPhone => '+91${_phoneController.text.trim()}';
+  Future<void> _signIn() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
 
-  Future<void> _sendOtp() async {
-    final phone = _phoneController.text.trim();
-    if (phone.length != 10) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a valid 10-digit mobile number')),
-      );
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _error = 'Please enter email and password');
       return;
     }
-    setState(() => _loading = true);
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
     try {
-      await ref.read(authNotifierProvider.notifier).verifyPhone(_fullPhone);
-      setState(() => _otpSent = true);
-      _otpFocus.requestFocus();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to send OTP: $e')),
-        );
+      await ref.read(authServiceProvider).signIn(email, password);
+      widget.onSignedIn?.call();
+    } on Exception catch (e) {
+      String message = 'Login failed';
+      final errStr = e.toString();
+      if (errStr.contains('user-not-found') || errStr.contains('wrong-password') || errStr.contains('invalid-credential')) {
+        message = 'Invalid email or password';
+      } else if (errStr.contains('too-many-requests')) {
+        message = 'Too many attempts. Try again later';
+      } else if (errStr.contains('network-request-failed')) {
+        message = 'Network error. Check your internet connection';
       }
+      if (mounted) setState(() => _error = message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _verifyOtp() async {
-    final otp = _otpController.text.trim();
-    if (otp.length != 6) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter the 6-digit OTP')),
-      );
+  Future<void> _resetPassword() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      setState(() => _error = 'Enter your email first, then tap Forgot Password');
       return;
     }
-    setState(() => _loading = true);
     try {
-      final result = await ref.read(authNotifierProvider.notifier).confirmOtp(otp);
-      if (mounted) {
-        if (result == AuthResult.newUser) {
-          context.go('/signup');
-        }
-        // Existing users are routed by the auth guard in the router.
-      }
-    } catch (e) {
+      await ref.read(authServiceProvider).resetPassword(email);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Invalid OTP: $e')),
+          SnackBar(content: Text('Password reset email sent to $email')),
         );
       }
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    } on Exception catch (e) {
+      if (mounted) {
+        setState(() => _error = 'Failed to send reset email: ${e.toString().split(']').last}');
+      }
     }
   }
 
@@ -96,14 +93,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.storefront_rounded,
-                    size: 80,
-                    color: theme.colorScheme.primary,
+                  Container(
+                    width: 80,
+                    height: 80,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [Color(0xFFFF6B35), Color(0xFFFFB347)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x40FF6B35),
+                          blurRadius: 16,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'SSV',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Snacks Wholesale',
+                    'SSV Snacks',
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -111,101 +132,95 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Sign in with your mobile number',
+                    'Wholesale Ordering System',
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 40),
+                  if (_error != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.error_outline, color: theme.colorScheme.error, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _error!,
+                              style: TextStyle(color: theme.colorScheme.onErrorContainer, fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   TextField(
-                    controller: _phoneController,
-                    focusNode: _phoneFocus,
-                    keyboardType: TextInputType.phone,
-                    maxLength: 10,
-                    enabled: !_otpSent,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: 'Mobile number',
-                      prefixText: '+91 ',
-                      prefixIcon: const Icon(Icons.phone),
-                      counterText: '',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: _otpSent
-                          ? IconButton(
-                              icon: const Icon(Icons.edit),
-                              onPressed: () {
-                                setState(() {
-                                  _otpSent = false;
-                                  _otpController.clear();
-                                });
-                                _phoneFocus.requestFocus();
-                              },
-                            )
-                          : null,
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      prefixIcon: Icon(Icons.email_outlined),
+                      border: OutlineInputBorder(),
                     ),
-                    onSubmitted: (_) => _sendOtp(),
                   ),
-                  if (!_otpSent) ...[
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _loading ? null : _sendOtp,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _passwordController,
+                    obscureText: _obscurePassword,
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      prefixIcon: const Icon(Icons.lock_outlined),
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
+                        onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                       ),
-                      child: _loading
-                          ? const SizedBox(
-                              height: 24,
-                              width: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Send OTP'),
                     ),
-                  ],
-                  if (_otpSent) ...[
-                    const SizedBox(height: 20),
-                    TextField(
-                      controller: _otpController,
-                      focusNode: _otpFocus,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: '6-digit OTP',
-                        prefixIcon: Icon(Icons.lock_outline),
-                        counterText: '',
-                        border: OutlineInputBorder(),
+                    onSubmitted: (_) => _signIn(),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _resetPassword,
+                      child: const Text('Forgot Password?'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: _loading ? null : _signIn,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    child: _loading
+                        ? const SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Sign In', style: TextStyle(fontSize: 16)),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text("Don't have an account? ",
+                          style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                      TextButton(
+                        onPressed: widget.onRegister,
+                        child: const Text('Register'),
                       ),
-                      onSubmitted: (_) => _verifyOtp(),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _loading ? null : _verifyOtp,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
-                      child: _loading
-                          ? const SizedBox(
-                              height: 24,
-                              width: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Verify & Sign In'),
-                    ),
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed: _loading
-                          ? null
-                          : () {
-                              setState(() {
-                                _otpSent = false;
-                                _otpController.clear();
-                              });
-                              _sendOtp();
-                            },
-                      child: const Text('Resend OTP'),
-                    ),
-                  ],
+                    ],
+                  ),
                 ],
               ),
             ),

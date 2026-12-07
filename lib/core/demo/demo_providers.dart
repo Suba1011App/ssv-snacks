@@ -10,13 +10,27 @@ import '../../shared/models/approval_model.dart';
 import '../../shared/models/notification_model.dart';
 import '../../shared/models/registration_request_model.dart';
 import '../../shared/models/retailer_model.dart';
+import '../../shared/models/stock_model.dart';
+import '../../shared/models/rep_model.dart';
+import '../../shared/models/business_settings_model.dart';
+import '../firebase/firestore_providers.dart';
 import 'demo_data.dart';
 
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.light);
 
 final demoRoleProvider = StateProvider<UserRole>((ref) => UserRole.retailer);
 
+final firebaseUserOverrideProvider = StateProvider<AppUser?>((ref) => null);
+
+// True when the app is running with Firebase (not demo_main.dart)
+final isFirebaseModeProvider = StateProvider<bool>((ref) => false);
+
+// Callback for sign out (set by app.dart when in Firebase mode)
+final signOutCallbackProvider = StateProvider<VoidCallback?>((ref) => null);
+
 final demoCurrentUserProvider = Provider<AppUser>((ref) {
+  final override = ref.watch(firebaseUserOverrideProvider);
+  if (override != null) return override;
   final role = ref.watch(demoRoleProvider);
   final users = ref.watch(demoAllUsersProvider);
   final defaultUid = switch (role) {
@@ -27,17 +41,42 @@ final demoCurrentUserProvider = Provider<AppUser>((ref) {
   return users.firstWhere((u) => u.uid == defaultUid, orElse: () => DemoData.ownerUser);
 });
 
-final demoOrdersProvider = Provider<List<Order>>((ref) => DemoData.orders);
+// ── Orders: Firestore in Firebase mode, demo data otherwise ──
+final demoOrdersProvider = Provider<List<Order>>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreOrdersProvider);
+    return async.valueOrNull ?? [];
+  }
+  return DemoData.orders;
+});
 
 final demoRetailerOrdersProvider = Provider<List<Order>>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
   final user = ref.watch(demoCurrentUserProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreOrdersProvider);
+    final allOrders = async.valueOrNull ?? [];
+    return allOrders.where((o) => o.retailerId == user.retailerId).toList();
+  }
   return DemoData.orders
       .where((o) => o.retailerId == user.retailerId)
       .toList();
 });
 
 final demoRepOrdersProvider = Provider<List<Order>>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
   final user = ref.watch(demoCurrentUserProvider);
+  if (isFirebase) {
+    final retailers = ref.watch(demoRetailersProvider);
+    final assignedRetailerIds = retailers
+        .where((r) => r.repId == user.repId)
+        .map((r) => r.id)
+        .toSet();
+    final async = ref.watch(firestoreOrdersProvider);
+    final allOrders = async.valueOrNull ?? [];
+    return allOrders.where((o) => assignedRetailerIds.contains(o.retailerId)).toList();
+  }
   final assignedRetailerIds = DemoData.retailers
       .where((r) => r.repId == user.repId)
       .map((r) => r.id)
@@ -49,7 +88,10 @@ final demoRepOrdersProvider = Provider<List<Order>>((ref) {
 
 final demoAllUsersProvider =
     StateNotifierProvider<UsersNotifier, List<AppUser>>(
-  (ref) => UsersNotifier(),
+  (ref) {
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    return UsersNotifier(isFirebase ? [] : List.of(DemoData.allUsers));
+  },
 );
 
 final demoGroupsProvider =
@@ -58,11 +100,61 @@ final demoGroupsProvider =
 final demoUserGroupMembersProvider =
     Provider<List<UserGroupMember>>((ref) => DemoData.userGroupMembers);
 
-final demoCategoriesProvider =
-    Provider<List<Category>>((ref) => DemoData.categories);
+// ── Business Settings: Firestore in Firebase mode ──
 
-final demoProductsProvider =
-    Provider<List<Product>>((ref) => DemoData.products);
+final demoSettingsProvider = Provider<BusinessSettings>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreSettingsProvider);
+    return async.valueOrNull ?? DemoData.settings;
+  }
+  return ref.watch(demoSettingsStateProvider);
+});
+
+final demoSettingsStateProvider =
+    StateNotifierProvider<SettingsNotifier, BusinessSettings>(
+  (ref) => SettingsNotifier(DemoData.settings),
+);
+
+class SettingsNotifier extends StateNotifier<BusinessSettings> {
+  SettingsNotifier(BusinessSettings initial) : super(initial);
+
+  void update({
+    String? legalName,
+    String? address,
+    String? stateName,
+    String? invoicePrefix,
+    double? minOrderValue,
+  }) {
+    state = state.copyWith(
+      legalName: legalName,
+      address: address,
+      state: stateName,
+      invoicePrefix: invoicePrefix,
+      minOrderValue: minOrderValue,
+    );
+  }
+}
+
+// ── Categories: Firestore in Firebase mode ──
+final demoCategoriesProvider = Provider<List<Category>>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreCategoriesProvider);
+    return async.valueOrNull ?? DemoData.categories;
+  }
+  return DemoData.categories;
+});
+
+// ── Products: Firestore in Firebase mode ──
+final demoProductsProvider = Provider<List<Product>>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreProductsProvider);
+    return async.valueOrNull ?? [];
+  }
+  return DemoData.products;
+});
 
 final demoSelectedCategoryProvider = StateProvider<String?>((ref) => null);
 
@@ -87,15 +179,38 @@ final demoFilteredProductsProvider = Provider<List<Product>>((ref) {
   return filtered;
 });
 
+// ── Stock: Firestore in Firebase mode ──
+final demoStockProvider = Provider<List<Stock>>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreStockProvider);
+    return async.valueOrNull ?? DemoData.stock;
+  }
+  return DemoData.stock;
+});
+
+// ── Reps: Firestore in Firebase mode ──
+final demoRepsProvider = Provider<List<Rep>>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreRepsProvider);
+    return async.valueOrNull ?? [];
+  }
+  return DemoData.reps;
+});
+
 // ── Mutable Request Management Providers ──
 
 final demoRequestsProvider =
     StateNotifierProvider<RequestsNotifier, List<ServiceRequest>>(
-  (ref) => RequestsNotifier(),
+  (ref) {
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    return RequestsNotifier(isFirebase ? [] : List.of(DemoData.requests));
+  },
 );
 
 class RequestsNotifier extends StateNotifier<List<ServiceRequest>> {
-  RequestsNotifier() : super(List.of(DemoData.requests));
+  RequestsNotifier(List<ServiceRequest> initial) : super(initial);
 
   void update(String id, RequestState newState) {
     state = [
@@ -119,11 +234,14 @@ class RequestsNotifier extends StateNotifier<List<ServiceRequest>> {
 
 final demoRitmsProvider =
     StateNotifierProvider<RitmsNotifier, List<RequestedItem>>(
-  (ref) => RitmsNotifier(),
+  (ref) {
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    return RitmsNotifier(isFirebase ? [] : List.of(DemoData.ritms));
+  },
 );
 
 class RitmsNotifier extends StateNotifier<List<RequestedItem>> {
-  RitmsNotifier() : super(List.of(DemoData.ritms));
+  RitmsNotifier(List<RequestedItem> initial) : super(initial);
 
   void update(String id, {RitmState? newState, String? assignedTo}) {
     state = [
@@ -148,11 +266,14 @@ class RitmsNotifier extends StateNotifier<List<RequestedItem>> {
 
 final demoSctasksProvider =
     StateNotifierProvider<SctasksNotifier, List<SCTask>>(
-  (ref) => SctasksNotifier(),
+  (ref) {
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    return SctasksNotifier(isFirebase ? [] : List.of(DemoData.sctasks));
+  },
 );
 
 class SctasksNotifier extends StateNotifier<List<SCTask>> {
-  SctasksNotifier() : super(List.of(DemoData.sctasks));
+  SctasksNotifier(List<SCTask> initial) : super(initial);
 
   void update(String id, {SCTaskState? newState, String? assignedTo}) {
     state = [
@@ -177,11 +298,14 @@ class SctasksNotifier extends StateNotifier<List<SCTask>> {
 
 final demoApprovalsProvider =
     StateNotifierProvider<ApprovalsNotifier, List<Approval>>(
-  (ref) => ApprovalsNotifier(),
+  (ref) {
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    return ApprovalsNotifier(isFirebase ? [] : List.of(DemoData.approvals));
+  },
 );
 
 class ApprovalsNotifier extends StateNotifier<List<Approval>> {
-  ApprovalsNotifier() : super(List.of(DemoData.approvals));
+  ApprovalsNotifier(List<Approval> initial) : super(initial);
 
   void decide(String id, ApprovalState decision, {String? comments}) {
     state = [
@@ -206,7 +330,7 @@ final demoPendingApprovalsProvider = Provider<List<Approval>>((ref) {
 // ── Mutable Users Provider ──
 
 class UsersNotifier extends StateNotifier<List<AppUser>> {
-  UsersNotifier() : super(List.of(DemoData.allUsers));
+  UsersNotifier(List<AppUser> initial) : super(initial);
 
   void update(String uid, {String? name, String? phone, bool? active}) {
     state = [
@@ -223,15 +347,28 @@ class UsersNotifier extends StateNotifier<List<AppUser>> {
   }
 }
 
-// ── Mutable Retailers Provider ──
+// ── Retailers: Firestore in Firebase mode ──
 
 final demoRetailersProvider =
+    Provider<List<Retailer>>((ref) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreRetailersProvider);
+    return async.valueOrNull ?? [];
+  }
+  return ref.watch(demoRetailersStateProvider);
+});
+
+final demoRetailersStateProvider =
     StateNotifierProvider<RetailersNotifier, List<Retailer>>(
-  (ref) => RetailersNotifier(),
+  (ref) {
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    return RetailersNotifier(isFirebase ? [] : List.of(DemoData.retailers));
+  },
 );
 
 class RetailersNotifier extends StateNotifier<List<Retailer>> {
-  RetailersNotifier() : super(List.of(DemoData.retailers));
+  RetailersNotifier(List<Retailer> initial) : super(initial);
 
   void update(String id, {String? shopName, String? ownerName, String? phone, String? address, String? area, RetailerStatus? status}) {
     state = [
@@ -260,11 +397,14 @@ class RetailersNotifier extends StateNotifier<List<Retailer>> {
 
 final demoNotificationsProvider =
     StateNotifierProvider<NotificationsNotifier, List<AppNotification>>(
-  (ref) => NotificationsNotifier(),
+  (ref) {
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    return NotificationsNotifier(isFirebase ? [] : List.of(DemoData.notifications));
+  },
 );
 
 class NotificationsNotifier extends StateNotifier<List<AppNotification>> {
-  NotificationsNotifier() : super(List.of(DemoData.notifications));
+  NotificationsNotifier(List<AppNotification> initial) : super(initial);
 
   void add(AppNotification notification) {
     state = [notification, ...state];
@@ -286,11 +426,21 @@ class NotificationsNotifier extends StateNotifier<List<AppNotification>> {
 }
 
 final demoUnreadCountProvider = Provider.family<int, String>((ref, userId) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreUnreadCountProvider(userId));
+    return async.valueOrNull ?? 0;
+  }
   final notifications = ref.watch(demoNotificationsProvider);
   return notifications.where((n) => n.userId == userId && !n.read).length;
 });
 
 final demoUserNotificationsProvider = Provider.family<List<AppNotification>, String>((ref, userId) {
+  final isFirebase = ref.watch(isFirebaseModeProvider);
+  if (isFirebase) {
+    final async = ref.watch(firestoreNotificationsProvider(userId));
+    return async.valueOrNull ?? [];
+  }
   final notifications = ref.watch(demoNotificationsProvider);
   return notifications.where((n) => n.userId == userId).toList();
 });
@@ -299,11 +449,14 @@ final demoUserNotificationsProvider = Provider.family<List<AppNotification>, Str
 
 final demoRegistrationRequestsProvider =
     StateNotifierProvider<RegistrationRequestsNotifier, List<RegistrationRequest>>(
-  (ref) => RegistrationRequestsNotifier(),
+  (ref) {
+    final isFirebase = ref.watch(isFirebaseModeProvider);
+    return RegistrationRequestsNotifier(isFirebase ? [] : List.of(DemoData.registrationRequests));
+  },
 );
 
 class RegistrationRequestsNotifier extends StateNotifier<List<RegistrationRequest>> {
-  RegistrationRequestsNotifier() : super(List.of(DemoData.registrationRequests));
+  RegistrationRequestsNotifier(List<RegistrationRequest> initial) : super(initial);
 
   void add(RegistrationRequest request) {
     state = [...state, request];

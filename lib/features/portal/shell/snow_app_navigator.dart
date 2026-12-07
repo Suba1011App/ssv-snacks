@@ -50,9 +50,32 @@ class _SnowAppNavigatorState extends ConsumerState<SnowAppNavigator> {
           children: [
             Padding(
               padding: const EdgeInsets.all(8),
-              child: SizedBox(
-                height: 32,
-                child: TextField(
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 32,
+                    height: 32,
+                    child: IconButton(
+                      icon: const Icon(Icons.menu, size: 18),
+                      tooltip: 'Toggle navigator (Ctrl+B)',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      onPressed: () {
+                        final screenWidth = MediaQuery.sizeOf(context).width;
+                        if (screenWidth < 900) {
+                          Scaffold.of(context).openDrawer();
+                        } else {
+                          final notifier = ref.read(navCollapsedProvider.notifier);
+                          notifier.state = !notifier.state;
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: SizedBox(
+                      height: 32,
+                      child: TextField(
                   controller: _filterController,
                   onChanged: (v) =>
                       ref.read(navFilterProvider.notifier).state = v,
@@ -98,6 +121,9 @@ class _SnowAppNavigatorState extends ConsumerState<SnowAppNavigator> {
                     ),
                   ),
                 ),
+              ),
+            ),
+                ],
               ),
             ),
             Expanded(
@@ -171,11 +197,15 @@ class _SnowAppNavigatorState extends ConsumerState<SnowAppNavigator> {
 
   bool _matchesFilter(NavModule m, String filter) {
     if (filter.isEmpty) return true;
-    return m.label.toLowerCase().contains(filter.toLowerCase());
+    final q = filter.toLowerCase();
+    return m.label.toLowerCase().contains(q) ||
+        m.group.toLowerCase().contains(q);
   }
 
   bool _groupMatchesFilter(NavMenuGroup g, String filter) {
     if (filter.isEmpty) return true;
+    final q = filter.toLowerCase();
+    if (g.label.toLowerCase().contains(q)) return true;
     return g.modules.any((m) => _matchesFilter(m, filter));
   }
 

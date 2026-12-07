@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../constants/app_labels.dart';
 import '../theme/app_theme.dart';
+import '../firebase/firestore_service.dart';
 import '../../shared/models/user_model.dart';
 import '../../shared/models/order_model.dart';
 import '../../shared/models/product_model.dart';
@@ -21,26 +23,174 @@ import '../../features/portal/routing/portal_routes.dart';
 import '../../features/notifications/notification_list_page.dart';
 import '../../features/profile/edit_profile_page.dart';
 import '../../features/registration/registration_form_page.dart';
+import '../../app.dart' show firestoreServiceProvider;
 import 'demo_data.dart';
 import 'demo_providers.dart';
 
 final _dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
 final _dateFmtShort = DateFormat('dd MMM, hh:mm a');
 
+void showAppHelpDialog(BuildContext context) {
+  final theme = Theme.of(context);
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFF6B35).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Icon(Icons.support_agent, color: Color(0xFFFF6B35), size: 28),
+          ),
+          const SizedBox(width: 12),
+          const Text('Need Help?'),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('If you are unable to place an order or need any assistance, please contact us:', style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 20),
+          _HelpContact(name: 'Vellingiri', phone: '9442008648'),
+          const SizedBox(height: 12),
+          _HelpContact(name: 'Devi', phone: '6382199553'),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.access_time, size: 16, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Available Mon–Sat, 7 AM – 9 PM', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Got it')),
+      ],
+    ),
+  );
+}
+
+class _HelpContact extends StatelessWidget {
+  final String name;
+  final String phone;
+  const _HelpContact({required this.name, required this.phone});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: const Color(0xFFFF6B35).withValues(alpha: 0.15),
+            child: Text(name[0], style: const TextStyle(color: Color(0xFFFF6B35), fontWeight: FontWeight.bold, fontSize: 16)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Icon(Icons.phone, size: 14, color: theme.colorScheme.primary),
+                    const SizedBox(width: 4),
+                    SelectableText(phone, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary)),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: IconButton(
+                        icon: const Icon(Icons.copy, size: 14),
+                        padding: EdgeInsets.zero,
+                        tooltip: 'Copy number',
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: phone));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Copied $phone'), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 2)),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ═══════════════════════════════════════════════════════════
 //  ROOT APP
 // ═══════════════════════════════════════════════════════════
 
 class DemoApp extends ConsumerWidget {
-  const DemoApp({super.key});
+  final AppUser? firebaseUser;
+  final VoidCallback? onSignOut;
+
+  const DemoApp({super.key, this.firebaseUser, this.onSignOut});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+
+    final isFirebaseMode = firebaseUser != null;
+
+    if (isFirebaseMode) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final current = ref.read(demoRoleProvider);
+        if (current != firebaseUser!.role) {
+          ref.read(demoRoleProvider.notifier).state = firebaseUser!.role;
+        }
+        final currentOverride = ref.read(firebaseUserOverrideProvider);
+        if (currentOverride != firebaseUser) {
+          ref.read(firebaseUserOverrideProvider.notifier).state = firebaseUser;
+        }
+        if (onSignOut != null) {
+          ref.read(signOutCallbackProvider.notifier).state = onSignOut;
+        }
+      });
+    }
+
     final role = ref.watch(demoRoleProvider);
 
     // Owner role → ServiceNow-style web portal with GoRouter
     if (role == UserRole.owner) {
+      if (isFirebaseMode) {
+        return MaterialApp.router(
+          title: AppLabels.appName,
+          routerConfig: ref.watch(demoPortalRouterProvider),
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: themeMode,
+          debugShowCheckedModeBanner: false,
+        );
+      }
       return MaterialApp.router(
         title: AppLabels.appName,
         routerConfig: ref.watch(demoPortalRouterProvider),
@@ -52,6 +202,16 @@ class DemoApp extends ConsumerWidget {
     }
 
     // Retailer/Rep → mobile shell
+    if (isFirebaseMode) {
+      return MaterialApp(
+        title: AppLabels.appName,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: themeMode,
+        debugShowCheckedModeBanner: false,
+        home: _DemoShell(isFirebaseMode: true, onSignOut: onSignOut),
+      );
+    }
     return MaterialApp(
       title: AppLabels.appName,
       theme: AppTheme.light,
@@ -68,7 +228,9 @@ class DemoApp extends ConsumerWidget {
 // ═══════════════════════════════════════════════════════════
 
 class _DemoShell extends ConsumerStatefulWidget {
-  const _DemoShell();
+  final bool isFirebaseMode;
+  final VoidCallback? onSignOut;
+  const _DemoShell({this.isFirebaseMode = false, this.onSignOut});
   @override
   ConsumerState<_DemoShell> createState() => _DemoShellState();
 }
@@ -300,6 +462,8 @@ class _DemoRetailerHome extends ConsumerWidget {
       appBar: AppBar(
         title: Text(AppLabels.navHome),
         actions: [
+          IconButton(icon: const Icon(Icons.help_outline), tooltip: 'Help', onPressed: () => showAppHelpDialog(context)),
+          IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: () { ref.invalidate(demoRetailerOrdersProvider); }),
           _NotificationBell(userId: user.uid),
         ],
       ),
@@ -388,6 +552,9 @@ class _DemoCatalog extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppLabels.navCatalog),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: () { ref.invalidate(demoFilteredProductsProvider); }),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
           child: Padding(
@@ -606,7 +773,12 @@ class _DemoCart extends ConsumerWidget {
     final breakup = ref.watch(cartGstBreakupProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text(AppLabels.navCart)),
+      appBar: AppBar(
+        title: const Text(AppLabels.navCart),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: () { ref.invalidate(cartProvider); }),
+        ],
+      ),
       body: cart.isEmpty
           ? Center(
               child: Column(
@@ -683,26 +855,108 @@ class _DemoCart extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-                if ((breakup['grandTotal'] ?? 0) < DemoData.settings.minOrderValue)
+                if ((breakup['grandTotal'] ?? 0) < ref.watch(demoSettingsProvider).minOrderValue)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      '${AppLabels.minOrderMessage}: ${AppLabels.currencySymbol}${DemoData.settings.minOrderValue.toStringAsFixed(0)}',
+                      '${AppLabels.minOrderMessage}: ${AppLabels.currencySymbol}${ref.watch(demoSettingsProvider).minOrderValue.toStringAsFixed(0)}',
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
                       textAlign: TextAlign.center,
                     ),
                   ),
-                FilledButton.icon(
-                  onPressed: () {
-                    ref.read(cartProvider.notifier).clear();
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order placed successfully!')));
-                  },
-                  icon: const Icon(Icons.check),
-                  label: Text('${AppLabels.placeOrder} · ${AppLabels.currencySymbol}${(breakup['grandTotal'] ?? 0).toStringAsFixed(0)}'),
-                ),
+                _PlaceOrderButton(breakup: breakup),
                 const SizedBox(height: 80),
               ],
             ),
+    );
+  }
+}
+
+class _PlaceOrderButton extends ConsumerStatefulWidget {
+  final Map<String, double> breakup;
+  const _PlaceOrderButton({required this.breakup});
+
+  @override
+  ConsumerState<_PlaceOrderButton> createState() => _PlaceOrderButtonState();
+}
+
+class _PlaceOrderButtonState extends ConsumerState<_PlaceOrderButton> {
+  bool _placing = false;
+
+  Future<void> _placeOrder() async {
+    final isFirebase = ref.read(isFirebaseModeProvider);
+    if (!isFirebase) {
+      ref.read(cartProvider.notifier).clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Order placed successfully!')));
+      }
+      return;
+    }
+
+    setState(() => _placing = true);
+    try {
+      final user = ref.read(demoCurrentUserProvider);
+      final cart = ref.read(cartProvider);
+      final breakup = widget.breakup;
+
+      final retailers = ref.read(demoRetailersProvider);
+      final retailer = retailers.where((r) => r.id == user.retailerId).firstOrNull;
+
+      final items = cart.values.map((item) => OrderItem(
+        productId: item.productId,
+        variantId: item.variantId,
+        name: '${item.productName} ${item.packLabel}',
+        cartons: item.cartons,
+        packets: item.packets,
+        qty: item.totalPackets,
+        unitPrice: item.unitPrice,
+        lineTotal: item.totalPackets * item.unitPrice,
+      )).toList();
+
+      final totals = OrderTotals(
+        subtotal: breakup['subtotal'] ?? 0,
+        roundOff: breakup['roundOff'] ?? 0,
+        grandTotal: breakup['grandTotal'] ?? 0,
+      );
+
+      await ref.read(firestoreServiceProvider).placeOrder(
+        retailerId: user.retailerId ?? '',
+        retailerSnapshot: {
+          'shopName': retailer?.shopName ?? user.name,
+          'ownerName': retailer?.ownerName ?? user.name,
+          'phone': retailer?.phone ?? user.phone,
+          'address': retailer?.address ?? '',
+        },
+        bookedBy: user.uid,
+        items: items,
+        totals: totals,
+      );
+
+      ref.read(cartProvider.notifier).clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Order placed successfully! Owner has been notified.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to place order: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _placing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      onPressed: _placing ? null : _placeOrder,
+      icon: _placing
+          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+          : const Icon(Icons.check),
+      label: Text('${AppLabels.placeOrder} · ${AppLabels.currencySymbol}${(widget.breakup['grandTotal'] ?? 0).toStringAsFixed(0)}'),
     );
   }
 }
@@ -729,7 +983,15 @@ class _DemoOrders extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: isAdmin ? null : AppBar(title: const Text(AppLabels.navOrders)),
+      appBar: isAdmin ? null : AppBar(
+        title: const Text(AppLabels.navOrders),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: () {
+            if (forRep) { ref.invalidate(demoRepOrdersProvider); }
+            else { ref.invalidate(demoRetailerOrdersProvider); }
+          }),
+        ],
+      ),
       body: orders.isEmpty
           ? Center(child: Text(AppLabels.noOrders))
           : ListView.builder(
@@ -925,7 +1187,12 @@ class _DemoProfile extends ConsumerWidget {
     final user = ref.watch(demoCurrentUserProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text(AppLabels.navProfile)),
+      appBar: AppBar(
+        title: const Text(AppLabels.navProfile),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: () { ref.invalidate(demoCurrentUserProvider); }),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -976,7 +1243,14 @@ class _DemoProfile extends ConsumerWidget {
           ListTile(
             leading: Icon(Icons.logout, color: theme.colorScheme.error),
             title: Text(AppLabels.signOutButton, style: TextStyle(color: theme.colorScheme.error)),
-            onTap: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sign out: available in live mode'))),
+            onTap: () {
+              final signOut = ref.read(signOutCallbackProvider);
+              if (signOut != null) {
+                signOut();
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sign out: available in live mode')));
+              }
+            },
           ),
         ],
       ),
@@ -1002,14 +1276,19 @@ class _DemoRepHome extends ConsumerWidget {
     final theme = Theme.of(context);
     final user = ref.watch(demoCurrentUserProvider);
     final orders = ref.watch(demoRepOrdersProvider);
-    final assignedRetailers = DemoData.retailers.where((r) => r.repId == user.repId).toList();
+    final allRetailers = ref.watch(demoRetailersProvider);
+    final assignedRetailers = allRetailers.where((r) => r.repId == user.repId).toList();
     final todayOrders = orders.where((o) => o.createdAt.isAfter(DateTime.now().subtract(const Duration(hours: 24)))).toList();
     final pendingOrders = orders.where((o) => o.status == OrderStatus.placed).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppLabels.navHome),
-        actions: [_NotificationBell(userId: user.uid)],
+        actions: [
+          IconButton(icon: const Icon(Icons.help_outline), tooltip: 'Help', onPressed: () => showAppHelpDialog(context)),
+          IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: () { ref.invalidate(demoRepOrdersProvider); }),
+          _NotificationBell(userId: user.uid),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -1093,10 +1372,16 @@ class _DemoRepRetailers extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final user = ref.watch(demoCurrentUserProvider);
-    final retailers = DemoData.retailers.where((r) => r.repId == user.repId).toList();
+    final allRetailers = ref.watch(demoRetailersProvider);
+    final retailers = allRetailers.where((r) => r.repId == user.repId).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text(AppLabels.myRetailers)),
+      appBar: AppBar(
+        title: const Text(AppLabels.myRetailers),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), tooltip: 'Refresh', onPressed: () { ref.invalidate(demoCurrentUserProvider); }),
+        ],
+      ),
       body: ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: retailers.length,
@@ -1127,18 +1412,19 @@ class _DemoRepRetailers extends ConsumerWidget {
 //  ADMIN — Dashboard
 // ═══════════════════════════════════════════════════════════
 
-class _DemoAdminDashboard extends StatelessWidget {
+class _DemoAdminDashboard extends ConsumerWidget {
   const _DemoAdminDashboard({this.onNavigateTab});
 
   final void Function(int tabIndex)? onNavigateTab;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final orders = DemoData.orders;
+    final orders = ref.watch(demoOrdersProvider);
+    final retailers = ref.watch(demoRetailersProvider);
     final totalRevenue = orders.where((o) => o.status != OrderStatus.cancelled).fold(0.0, (sum, o) => sum + o.totals.grandTotal);
     final pending = orders.where((o) => o.status == OrderStatus.placed).length;
-    final active = DemoData.retailers.where((r) => r.status == RetailerStatus.active).length;
+    final active = retailers.where((r) => r.status == RetailerStatus.active).length;
 
     return Scaffold(
       appBar: AppBar(title: const Text(AppLabels.navDashboard)),
@@ -1187,16 +1473,18 @@ class _DemoAdminDashboard extends StatelessWidget {
 //  ADMIN — Products
 // ═══════════════════════════════════════════════════════════
 
-class _DemoAdminProducts extends StatelessWidget {
+class _DemoAdminProducts extends ConsumerWidget {
   const _DemoAdminProducts();
 
   @override
-  Widget build(BuildContext context) {
-    final catMap = {for (final c in DemoData.categories) c.id: c.name};
+  Widget build(BuildContext context, WidgetRef ref) {
+    final categories = ref.watch(demoCategoriesProvider);
+    final products = ref.watch(demoProductsProvider);
+    final catMap = {for (final c in categories) c.id: c.name};
 
     return SnowTableView<Product>(
       title: AppLabels.navProducts,
-      items: DemoData.products,
+      items: products,
       searchableText: (p) => '${p.name} ${catMap[p.categoryId] ?? ''} ${p.variants.map((v) => v.sku).join(' ')}',
       emptyMessage: 'No products found',
       columns: [
@@ -1302,14 +1590,16 @@ class _StockRow {
   const _StockRow({required this.productName, required this.variantLabel, required this.stock});
 }
 
-class _DemoAdminStock extends StatelessWidget {
+class _DemoAdminStock extends ConsumerWidget {
   const _DemoAdminStock();
 
   @override
-  Widget build(BuildContext context) {
-    final stockMap = {for (final s in DemoData.stock) s.stockKey: s};
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stock = ref.watch(demoStockProvider);
+    final products = ref.watch(demoProductsProvider);
+    final stockMap = {for (final s in stock) s.stockKey: s};
     final rows = <_StockRow>[];
-    for (final product in DemoData.products) {
+    for (final product in products) {
       for (final variant in product.variants) {
         final key = '${product.id}_${variant.variantId}';
         final stock = stockMap[key];
@@ -1387,16 +1677,18 @@ class _DemoAdminStock extends StatelessWidget {
 //  ADMIN — Retailers
 // ═══════════════════════════════════════════════════════════
 
-class _DemoAdminRetailers extends StatelessWidget {
+class _DemoAdminRetailers extends ConsumerWidget {
   const _DemoAdminRetailers();
 
   @override
-  Widget build(BuildContext context) {
-    final repMap = {for (final r in DemoData.reps) r.id: r.name};
+  Widget build(BuildContext context, WidgetRef ref) {
+    final retailers = ref.watch(demoRetailersProvider);
+    final reps = ref.watch(demoRepsProvider);
+    final repMap = {for (final r in reps) r.id: r.name};
 
     return SnowTableView<Retailer>(
       title: AppLabels.navRetailers,
-      items: DemoData.retailers,
+      items: retailers,
       searchableText: (r) => '${r.shopName} ${r.ownerName} ${r.phone} ${r.area}',
       emptyMessage: 'No retailers found',
       columns: [
@@ -1513,14 +1805,15 @@ class _DemoAdminRetailers extends StatelessWidget {
 //  ADMIN — Reps
 // ═══════════════════════════════════════════════════════════
 
-class _DemoAdminReps extends StatelessWidget {
+class _DemoAdminReps extends ConsumerWidget {
   const _DemoAdminReps();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final retailers = ref.watch(demoRetailersProvider);
     return SnowTableView<Rep>(
       title: AppLabels.navReps,
-      items: DemoData.reps,
+      items: ref.watch(demoRepsProvider),
       searchableText: (r) => '${r.name} ${r.phone}',
       emptyMessage: 'No reps found',
       columns: [
@@ -1538,12 +1831,12 @@ class _DemoAdminReps extends StatelessWidget {
         SnowColumn(
           label: 'Assigned Retailers',
           cellBuilder: (r) {
-            final count = DemoData.retailers.where((ret) => ret.repId == r.id).length;
+            final count = retailers.where((ret) => ret.repId == r.id).length;
             return Text('$count');
           },
-          sortKey: (r) => DemoData.retailers.where((ret) => ret.repId == r.id).length,
+          sortKey: (r) => retailers.where((ret) => ret.repId == r.id).length,
           numeric: true,
-          textValue: (r) => '${DemoData.retailers.where((ret) => ret.repId == r.id).length}',
+          textValue: (r) => '${retailers.where((ret) => ret.repId == r.id).length}',
         ),
         SnowColumn(
           label: 'Status',
@@ -1560,14 +1853,14 @@ class _DemoAdminReps extends StatelessWidget {
         ),
       ],
       onRowTap: (rep) {
-        _showRepDetail(context, rep);
+        _showRepDetail(context, rep, retailers);
       },
     );
   }
 
-  void _showRepDetail(BuildContext context, Rep rep) {
+  void _showRepDetail(BuildContext context, Rep rep, List<Retailer> retailers) {
     final theme = Theme.of(context);
-    final assignedRetailers = DemoData.retailers.where((r) => r.repId == rep.id).toList();
+    final assignedRetailers = retailers.where((r) => r.repId == rep.id).toList();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1869,13 +2162,14 @@ class _DetailRow extends StatelessWidget {
 //  ADMIN — Dispatch
 // ═══════════════════════════════════════════════════════════
 
-class _DemoAdminDispatch extends StatelessWidget {
+class _DemoAdminDispatch extends ConsumerWidget {
   const _DemoAdminDispatch();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final dispatchable = DemoData.orders.where((o) => o.status == OrderStatus.confirmed || o.status == OrderStatus.packed).toList();
+    final allOrders = ref.watch(demoOrdersProvider);
+    final dispatchable = allOrders.where((o) => o.status == OrderStatus.confirmed || o.status == OrderStatus.packed).toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text(AppLabels.navDispatch)),
@@ -1959,13 +2253,13 @@ class _DemoAdminReports extends StatelessWidget {
 //  ADMIN — Settings
 // ═══════════════════════════════════════════════════════════
 
-class _DemoAdminSettings extends StatelessWidget {
+class _DemoAdminSettings extends ConsumerWidget {
   const _DemoAdminSettings();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final s = DemoData.settings;
+    final s = ref.watch(demoSettingsProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text(AppLabels.navSettings)),

@@ -3,133 +3,117 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../shared/models/user_model.dart';
 
-enum AuthResult { existingUser, newUser }
-
 final firebaseAuthProvider = Provider<FirebaseAuth>(
   (_) => FirebaseAuth.instance,
+);
+
+final firestoreProvider = Provider<FirebaseFirestore>(
+  (_) => FirebaseFirestore.instance,
 );
 
 final authStateProvider = StreamProvider<User?>((ref) {
   return ref.watch(firebaseAuthProvider).authStateChanges();
 });
 
-final currentUserProvider = FutureProvider<AppUser?>((ref) async {
+final currentUserProvider = StreamProvider<AppUser?>((ref) {
   final authState = ref.watch(authStateProvider);
   final user = authState.valueOrNull;
-  if (user == null) return null;
+  if (user == null) return Stream.value(null);
 
-  final doc = await FirebaseFirestore.instance
+  return ref
+      .watch(firestoreProvider)
       .collection('users')
       .doc(user.uid)
-      .get();
-
-  if (!doc.exists) return null;
-  return AppUser.fromFirestore(doc);
-});
-
-final userRoleProvider = Provider<String?>((ref) {
-  final user = ref.watch(currentUserProvider);
-  return user.valueOrNull?.role.name;
-});
-
-final retailerStatusProvider = FutureProvider<String?>((ref) async {
-  final user = ref.watch(currentUserProvider).valueOrNull;
-  if (user == null || user.role != UserRole.retailer || user.retailerId == null) {
-    return null;
-  }
-
-  final doc = await FirebaseFirestore.instance
-      .collection('retailers')
-      .doc(user.retailerId)
-      .get();
-
-  return doc.data()?['status'] as String?;
-});
-
-final authNotifierProvider =
-    StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier(ref.read(firebaseAuthProvider));
-});
-
-class AuthState {
-  final String? verificationId;
-  final bool codeSent;
-  final bool verifying;
-
-  const AuthState({
-    this.verificationId,
-    this.codeSent = false,
-    this.verifying = false,
+      .snapshots()
+      .map((doc) {
+    if (!doc.exists) return null;
+    return AppUser.fromFirestore(doc);
   });
+});
 
-  AuthState copyWith({
-    String? verificationId,
-    bool? codeSent,
-    bool? verifying,
-  }) {
-    return AuthState(
-      verificationId: verificationId ?? this.verificationId,
-      codeSent: codeSent ?? this.codeSent,
-      verifying: verifying ?? this.verifying,
-    );
-  }
-}
+final userRoleProvider = Provider<UserRole?>((ref) {
+  return ref.watch(currentUserProvider).valueOrNull?.role;
+});
 
-class AuthNotifier extends StateNotifier<AuthState> {
+class AuthService {
+  AuthService(this._auth, this._firestore);
+
   final FirebaseAuth _auth;
+  final FirebaseFirestore _firestore;
 
-  AuthNotifier(this._auth) : super(const AuthState());
-
-  Future<void> verifyPhone(String phoneNumber) async {
-    await _auth.verifyPhoneNumber(
-      phoneNumber: phoneNumber,
-      verificationCompleted: (credential) async {
-        await _auth.signInWithCredential(credential);
-      },
-      verificationFailed: (e) {
-        throw e;
-      },
-      codeSent: (verificationId, resendToken) {
-        state = state.copyWith(
-          verificationId: verificationId,
-          codeSent: true,
-        );
-      },
-      codeAutoRetrievalTimeout: (verificationId) {
-        state = state.copyWith(verificationId: verificationId);
-      },
+  Future<User> signIn(String email, String password) async {
+    final result = await _auth.signInWithEmailAndPassword(
+      email: email,
+      password: password,
     );
+    return result.user!;
   }
 
-  Future<AuthResult> confirmOtp(String otp) async {
-    final verificationId = state.verificationId;
-    if (verificationId == null) throw Exception('No verification in progress');
+  Future<User> register({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+    required String shopName,
+    required String address,
+    required String area,
+    required String pincode,
+  }) async {
+    final result = await _auth.createUserWithEmailAndPassword(
+      email: email,
+      password: password,
+    );
+    final user = result.user!;
 
-    state = state.copyWith(verifying: true);
+    final retailerRef = _firestore.collection('retailers').doc();
+    await retailerRef.set({
+      'shopName': shopName,
+      'ownerName': name,
+      'phone': phone,
+      'address': address,
+      'area': area,
+      'pincode': pincode,
+      'state': 'Tamil Nadu',
+      'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
 
-    try {
-      final credential = PhoneAuthProvider.credential(
-        verificationId: verificationId,
-        smsCode: otp,
-      );
-      final result = await _auth.signInWithCredential(credential);
+    await _firestore.collection('users').doc(user.uid).set({
+      'role': 'retailer',
+      'name': name,
+      'phone': phone,
+      'pincode': pincode,
+      'active': false,
+      'retailerId': retailerRef.id,
+    });
 
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(result.user!.uid)
-          .get();
+    await _firestore.collection('notifications').add({
+      'userId': 'owner',
+      'title': 'New Registration Request',
+      'body': '$name ($shopName) has requested registration. Please review and approve.',
+      'type': 'registrationRequest',
+      'read': false,
+      'createdAt': FieldValue.serverTimestamp(),
+      'metadata': {
+        'requesterId': user.uid,
+        'shopName': shopName,
+      },
+    });
 
-      if (!userDoc.exists) {
-        return AuthResult.newUser;
-      }
-      return AuthResult.existingUser;
-    } finally {
-      state = state.copyWith(verifying: false);
-    }
+    return user;
   }
 
-  Future<void> signOut() async {
-    await _auth.signOut();
-    state = const AuthState();
+  Future<void> signOut() => _auth.signOut();
+
+  Future<void> resetPassword(String email) async {
+    await _auth.sendPasswordResetEmail(email: email);
   }
 }
+
+final authServiceProvider = Provider<AuthService>((ref) {
+  return AuthService(
+    ref.watch(firebaseAuthProvider),
+    ref.watch(firestoreProvider),
+  );
+});

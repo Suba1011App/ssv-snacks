@@ -69,7 +69,7 @@ class SctaskFormView extends ConsumerWidget {
                             _field(theme, 'Short Description', task.shortDescription),
                             _field(theme, 'State', task.state.label),
                             _field(theme, 'Assignment Group', group?.name ?? task.assignmentGroup),
-                            _field(theme, 'Assigned To', assignedUser?.name ?? 'Unassigned'),
+                            _editableAssignedTo(context, ref, theme, task, assignedUser?.name ?? 'Unassigned'),
                             _field(theme, 'Opened', _dateFmt.format(task.openedAt)),
                             if (task.closedAt != null) _field(theme, 'Closed', _dateFmt.format(task.closedAt!)),
                           ],
@@ -183,6 +183,45 @@ class SctaskFormView extends ConsumerWidget {
 
   String _formatLabel(String key) {
     return key.replaceAll('_', ' ').replaceFirstMapped(RegExp(r'^.'), (m) => m[0]!.toUpperCase());
+  }
+
+  Widget _editableAssignedTo(BuildContext context, WidgetRef ref, ThemeData theme, SCTask task, String currentName) {
+    final allUsers = DemoData.allUsers;
+    final reps = allUsers.where((u) => u.role.name == 'rep' || u.role.name == 'owner').toList();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 160, child: Text('Assigned To', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600))),
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              value: task.assignedTo,
+              decoration: InputDecoration(
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+              ),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Unassigned')),
+                for (final user in reps)
+                  DropdownMenuItem(value: user.uid, child: Text('${user.name} (${user.role.name})')),
+              ],
+              onChanged: (uid) {
+                ref.read(demoSctasksProvider.notifier).update(task.id, assignedTo: uid ?? '');
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(uid != null ? 'Assigned to ${reps.where((u) => u.uid == uid).firstOrNull?.name ?? uid}' : 'Unassigned'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _field(ThemeData theme, String label, String value) {

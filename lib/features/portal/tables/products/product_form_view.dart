@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/demo/demo_data.dart';
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/product_model.dart';
 import '../../../../shared/utils/gst_calculator.dart';
 import '../../../../shared/widgets/snow_form_view.dart';
 import '../../../../shared/widgets/snow_related_list.dart';
 import '../../../../shared/widgets/snow_table_view.dart';
 
-class ProductFormView extends StatelessWidget {
+class ProductFormView extends ConsumerWidget {
   final String productId;
   const ProductFormView({super.key, required this.productId});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final product =
-        DemoData.products.where((p) => p.id == productId).firstOrNull;
+        ref.watch(demoProductsProvider).where((p) => p.id == productId).firstOrNull;
 
     if (product == null) {
       return Center(
@@ -35,7 +36,7 @@ class ProductFormView extends StatelessWidget {
       );
     }
 
-    final categoryName = DemoData.categories
+    final categoryName = ref.watch(demoCategoriesProvider)
             .where((c) => c.id == product.categoryId)
             .firstOrNull
             ?.name ??

@@ -186,7 +186,7 @@ class _VariantRow extends ConsumerWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '₹${(variant.price * variant.packetsPerCarton).toStringAsFixed(2)}/ctn',
+                          '₹${(variant.price * variant.packetsPerCarton).toStringAsFixed(2)}/box',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -194,7 +194,7 @@ class _VariantRow extends ConsumerWidget {
                       ],
                     ),
                     Text(
-                      'MRP ₹${variant.mrp.toStringAsFixed(2)} · ${variant.packetsPerCarton} pkt/ctn',
+                      'MRP ₹${variant.mrp.toStringAsFixed(2)} · ${variant.packetsPerCarton} pkt/box',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

@@ -34,6 +34,7 @@ class SnowPortalShell extends ConsumerWidget {
           builder: (context, constraints) {
             final isNarrow = constraints.maxWidth < _kBreakpointWide;
             final showInlineSidebar = !isNarrow && !isCollapsed;
+            final showCollapsedStrip = !isNarrow && isCollapsed;
 
             return Scaffold(
               body: Column(
@@ -42,6 +43,28 @@ class SnowPortalShell extends ConsumerWidget {
                   Expanded(
                     child: Row(
                       children: [
+                        if (showCollapsedStrip)
+                          Container(
+                            width: 40,
+                            decoration: BoxDecoration(
+                              border: Border(
+                                right: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+                              ),
+                            ),
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: IconButton(
+                                  icon: const Icon(Icons.menu, size: 20),
+                                  tooltip: 'Show navigator',
+                                  onPressed: () {
+                                    ref.read(navCollapsedProvider.notifier).state = false;
+                                  },
+                                ),
+                              ),
+                            ),
+                          ),
                         AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
                           curve: Curves.easeInOut,

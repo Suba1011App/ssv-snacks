@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/demo/demo_data.dart';
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/order_model.dart';
 import '../../../../shared/models/retailer_model.dart';
 import '../../../../shared/utils/gst_calculator.dart';
@@ -10,17 +11,17 @@ import '../../../../shared/widgets/snow_form_view.dart';
 import '../../../../shared/widgets/snow_related_list.dart';
 import '../../../../shared/widgets/snow_table_view.dart';
 
-class RetailerFormView extends StatelessWidget {
+class RetailerFormView extends ConsumerWidget {
   final String retailerId;
   const RetailerFormView({super.key, required this.retailerId});
 
   static final _dateFmt = DateFormat('dd MMM yyyy, hh:mm a');
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final retailer =
-        DemoData.retailers.where((r) => r.id == retailerId).firstOrNull;
+        ref.watch(demoRetailersProvider).where((r) => r.id == retailerId).firstOrNull;
 
     if (retailer == null) {
       return Center(
@@ -36,14 +37,14 @@ class RetailerFormView extends StatelessWidget {
       );
     }
 
-    final repName = DemoData.reps
+    final repName = ref.watch(demoRepsProvider)
             .where((r) => r.id == retailer.repId)
             .firstOrNull
             ?.name ??
         retailer.repId;
 
     final orders =
-        DemoData.orders.where((o) => o.retailerId == retailerId).toList();
+        ref.watch(demoOrdersProvider).where((o) => o.retailerId == retailerId).toList();
 
     final (statusColor, statusLabel) = switch (retailer.status) {
       RetailerStatus.active => (Colors.green, 'Active'),

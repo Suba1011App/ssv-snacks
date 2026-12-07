@@ -205,7 +205,7 @@ class _RegistrationCard extends ConsumerWidget {
       ),
     );
 
-    ref.read(demoRetailersProvider.notifier).add(
+    ref.read(demoRetailersStateProvider.notifier).add(
       Retailer(
         id: newRetailerId,
         shopName: request.shopName,

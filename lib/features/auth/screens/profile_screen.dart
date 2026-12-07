@@ -192,7 +192,7 @@ class _SignOutButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return FilledButton.tonal(
       onPressed: () {
-        ref.read(authNotifierProvider.notifier).signOut();
+        ref.read(authServiceProvider).signOut();
       },
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(48),

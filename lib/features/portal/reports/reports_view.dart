@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
-import '../../../core/demo/demo_data.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/demo/demo_providers.dart';
 import '../../../shared/utils/gst_calculator.dart';
 import '../../../shared/models/order_model.dart';
 
-class ReportsView extends StatelessWidget {
+class ReportsView extends ConsumerWidget {
   const ReportsView({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final orders = DemoData.orders;
-    final stock = DemoData.stock;
-    final retailers = DemoData.retailers;
+    final orders = ref.watch(demoOrdersProvider);
+    final stock = ref.watch(demoStockProvider);
+    final retailers = ref.watch(demoRetailersProvider);
 
     final totalRevenue =
         orders.fold<double>(0, (sum, o) => sum + o.totals.grandTotal);
@@ -121,10 +122,10 @@ class ReportsView extends StatelessWidget {
                   value: '$pendingRetailers'),
               _ReportRow(
                   label: 'Total Reps',
-                  value: '${DemoData.reps.length}'),
+                  value: '${ref.watch(demoRepsProvider).length}'),
               _ReportRow(
                   label: 'Total Users',
-                  value: '${DemoData.allUsers.length}'),
+                  value: '${ref.watch(demoAllUsersProvider).length}'),
             ],
           ),
         ],

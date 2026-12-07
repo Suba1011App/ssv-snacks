@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/demo/demo_data.dart';
+import '../../../core/demo/demo_providers.dart';
 import '../../../core/constants/app_labels.dart';
 import '../../../shared/utils/gst_calculator.dart';
 import '../../../shared/widgets/status_badge.dart';
@@ -12,8 +12,8 @@ class PortalDashboard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final orders = DemoData.orders;
-    final retailers = DemoData.retailers;
+    final orders = ref.watch(demoOrdersProvider);
+    final retailers = ref.watch(demoRetailersProvider);
     final theme = Theme.of(context);
 
     final totalRevenue = orders.fold<double>(

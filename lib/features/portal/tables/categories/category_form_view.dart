@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/demo/demo_data.dart';
+import '../../../../core/demo/demo_providers.dart';
 import '../../../../shared/models/product_model.dart';
 import '../../../../shared/widgets/snow_form_view.dart';
 import '../../../../shared/widgets/snow_related_list.dart';
 import '../../../../shared/widgets/snow_table_view.dart';
 
-class CategoryFormView extends StatelessWidget {
+class CategoryFormView extends ConsumerWidget {
   final String categoryId;
   const CategoryFormView({super.key, required this.categoryId});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final category =
-        DemoData.categories.where((c) => c.id == categoryId).firstOrNull;
+        ref.watch(demoCategoriesProvider).where((c) => c.id == categoryId).firstOrNull;
 
     if (category == null) {
       return Center(
@@ -31,7 +32,7 @@ class CategoryFormView extends StatelessWidget {
     }
 
     final products =
-        DemoData.products.where((p) => p.categoryId == categoryId).toList();
+        ref.watch(demoProductsProvider).where((p) => p.categoryId == categoryId).toList();
 
     return SnowFormView(
       title: category.name,
